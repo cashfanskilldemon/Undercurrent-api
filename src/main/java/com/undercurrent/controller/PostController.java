@@ -36,6 +36,18 @@ public class PostController {
                 following, normPage(page), normSize(size)));
     }
 
+    /**
+     * 引用选择器候选：tab = saved(收藏) / liked(点赞) / mine(我的帖子)
+     * GET /api/posts/candidates?tab=saved&limit=50
+     */
+    @GetMapping("/candidates")
+    public ApiResponse<java.util.List<PostVO>> candidates(
+            @RequestParam(defaultValue = "saved") String tab,
+            @RequestParam(defaultValue = "50") int limit,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        return ApiResponse.ok(postService.candidates(tab, userId, limit));
+    }
+
     @GetMapping("/{id}")
     public ApiResponse<PostVO> detail(@PathVariable Long id,
                                         @RequestHeader(value = "X-User-Id", required = false) Long userId) {

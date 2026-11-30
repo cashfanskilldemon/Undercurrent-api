@@ -70,6 +70,22 @@ public class UserService {
         if (current == null) {
             throw BusinessException.notFound("用户");
         }
+        String handle = trimToNull(req.getHandle());
+        if (handle != null && !handle.matches("[a-zA-Z0-9_.]{3,20}")) {
+            throw new BusinessException(400, "账号为 3-20 位字母、数字、下划线或点");
+        }
+        // 账号限制：30 天内最多改一次；改账号后登录账号也随之变化
+        boolean handleChanged = handle != null && !handle.equalsIgnoreCase(current.getHandle());
+        if (handleChanged) {
+            Long owner = userMapper.findOwnerOfHandle(handle);
+            if (owner != null && !owner.equals(id)) {
+                throw new BusinessException(400, "该账号已被占用");
+            }
+            int used = userMapper.countHandleChangesSince(id, java.time.LocalDateTime.now().minusDays(30));
+            if (used >= 1) {
+                throw new BusinessException(400, "30 天内只能更改账号一次");
+            }
+        }
         String nickname = trimToNull(req.getNickname());
         if (nickname != null && nickname.length() > 40) {
             throw new BusinessException(400, "昵称最多 40 字");
@@ -90,10 +106,14 @@ public class UserService {
                 throw new BusinessException(400, "14 天内只能更改名字两次");
             }
         }
-        if (nickname != null) {
-            userMapper.updateProfile(id, nickname, bio, city);
+        if (nickname != null || handleChanged) {
+            // handle 只在真的变了时写入，避免重复覆盖
+            userMapper.updateProfile(id, handleChanged ? handle : null, nickname, bio, city);
             if (nameChanged) {
                 userMapper.insertNameChange(id);
+            }
+            if (handleChanged) {
+                userMapper.insertHandleChange(id);
             }
         }
         return withLinks(userMapper.selectProfile(id, viewerId));

@@ -21,6 +21,7 @@ public class PostService {
 
     private final PostMapper postMapper;
     private final MetaMapper metaMapper;
+    private final ComposerService composerService;
 
     /** 频道名或 slug 解析成 id；「全部」或空返回 null 表示不过滤 */
     private Integer resolveChannel(String channel) {
@@ -53,8 +54,19 @@ public class PostService {
         return PageResult.of(rows, total, page, size);
     }
 
-    public PostVO detail(Long id, Long viewerId) {
-        PostVO vo = postMapper.selectDetail(id, viewerId);
+    /** 引用选择器候选：saved 我收藏的 / liked 我点赞的 / mine 我发的 */
+    public List<PostVO> candidates(String tab, Long viewerId, int limit) {
+        if (viewerId == null) {
+            throw new BusinessException(401, "请先登录");
+        }
+        String t = tab == null ? "saved" : tab;
+        if (!"saved".equals(t) && !"liked".equals(t) && !"mine".equals(t)) {
+            throw new BusinessException(400, "不支持的类型: " + tab);
+        }
+        return postMapper.selectCandidates(viewerId, t, Math.min(100, Math.max(1, limit)));
+    }
+
+    public PostVO detail(Long id, Long viewerId) {        PostVO vo = postMapper.selectDetail(id, viewerId);
         if (vo == null) {
             throw BusinessException.notFound("帖子");
         }
@@ -79,11 +91,24 @@ public class PostService {
         t.setPinned(false);
         t.setAttachmentKind(req.getAttachmentKind());
         t.setAttachmentTrackId(req.getAttachmentTrackId());
-        t.setImage(req.getImage());
+        // 多图：images 优先，退化兼容旧的单 image 字段；image 列同步存首图
+        List<String> imgs = (req.getImages() != null && !req.getImages().isEmpty())
+                ? req.getImages()
+                : (req.getImage() != null && !req.getImage().isBlank() ? List.of(req.getImage()) : List.of());
+        if (!imgs.isEmpty()) {
+            t.setImage(imgs.get(0));
+            t.setImages(String.join(",", imgs));
+        }
+        t.setQuotedPostId(req.getQuotedPostId());
+        t.setMusicTrackId(req.getMusicTrackId());
+        t.setPlace(req.getPlace() == null || req.getPlace().isBlank() ? null : req.getPlace().trim());
         postMapper.insert(t);
 
         if (req.getTags() != null && !req.getTags().isEmpty()) {
             postMapper.insertTags(t.getId(), req.getTags());
+        }
+        if (req.getPoll() != null) {
+            composerService.createPoll(t.getId(), req.getPoll());
         }
         return detail(t.getId(), authorId);
     }

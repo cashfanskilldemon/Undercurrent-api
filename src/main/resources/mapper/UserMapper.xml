@@ -158,10 +158,23 @@
         INSERT INTO user_name_change (user_id) VALUES (#{id})
     </insert>
 
+    <!-- 30 天账号修改限制：查重 + 计数 + 记录 -->
+    <select id="findOwnerOfHandle" resultType="java.lang.Long">
+        SELECT id FROM app_user WHERE LOWER(handle) = LOWER(#{handle}) LIMIT 1
+    </select>
+    <select id="countHandleChangesSince" resultType="int">
+        SELECT COUNT(*) FROM user_handle_change
+        WHERE user_id = #{id} AND changed_at &gt;= #{since}
+    </select>
+    <insert id="insertHandleChange">
+        INSERT INTO user_handle_change (user_id) VALUES (#{id})
+    </insert>
+
     <!-- 个人主页编辑资料：只更新传入的非空字段，空字符串写入 NULL -->
     <update id="updateProfile">
         UPDATE app_user
         <set>
+            <if test="handle != null and handle != ''">handle = #{handle},</if>
             <if test="nickname != null and nickname != ''">nickname = #{nickname},</if>
             bio = #{bio},
             city = #{city},

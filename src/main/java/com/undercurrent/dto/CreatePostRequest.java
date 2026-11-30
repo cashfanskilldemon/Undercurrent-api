@@ -27,4 +27,19 @@ public class CreatePostRequest {
 
     /** 配图文件名，对应前端 /img/xxx，可为空 */
     private String image;
+
+    /** 全部配图文件名（多图发帖），逗号由后端拼接；为空时退化用 image */
+    private List<String> images;
+
+    /** 引用的帖子 id */
+    private Long quotedPostId;
+
+    /** 附带音乐的 track id */
+    private Long musicTrackId;
+
+    /** 发帖地点 */
+    private String place;
+
+    /** 投票（一个帖子最多一个） */
+    private CreatePollRequest poll;
 }

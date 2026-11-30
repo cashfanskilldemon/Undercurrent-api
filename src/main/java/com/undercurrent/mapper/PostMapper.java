@@ -52,4 +52,12 @@ public interface PostMapper {
     int existsSave(@Param("userId") Long userId, @Param("postId") Long postId);
 
     Integer selectLikesCount(@Param("id") Long id);
+
+    /**
+     * 引用选择器的候选帖子。
+     * tab = saved(我收藏的) / liked(我点赞的) / mine(我发的)
+     */
+    List<PostVO> selectCandidates(@Param("viewerId") Long viewerId,
+                                  @Param("tab") String tab,
+                                  @Param("limit") int limit);
 }

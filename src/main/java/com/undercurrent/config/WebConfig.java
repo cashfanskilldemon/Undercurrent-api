@@ -22,6 +22,10 @@ public class WebConfig implements WebMvcConfigurer {
         String dir = uploadDir.endsWith("/") ? uploadDir : uploadDir + "/";
         registry.addResourceHandler("/avatars/**")
                 .addResourceLocations("file:" + dir + "avatars/");
+        registry.addResourceHandler("/post-images/**")
+                .addResourceLocations("file:" + dir + "post-images/");
+        registry.addResourceHandler("/stickers/**")
+                .addResourceLocations("file:" + dir + "stickers/");
     }
 
     @Override

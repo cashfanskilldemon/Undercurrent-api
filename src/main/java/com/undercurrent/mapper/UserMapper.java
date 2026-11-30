@@ -66,8 +66,9 @@ public interface UserMapper {
                                 @Param("ageGroup") String ageGroup,
                                 @Param("gender") String gender);
 
-    /** 个人主页编辑资料：昵称、简介、城市 */
+    /** 个人主页编辑资料：账号、昵称、简介、城市 */
     int updateProfile(@Param("id") Long id,
+                      @Param("handle") String handle,
                       @Param("nickname") String nickname,
                       @Param("bio") String bio,
                       @Param("city") String city);
@@ -80,4 +81,13 @@ public interface UserMapper {
 
     /** 记录一次改名 */
     int insertNameChange(@Param("id") Long id);
+
+    /** 查询 handle 是否已被别人占用（大小写不敏感，排除自己） */
+    Long findOwnerOfHandle(@Param("handle") String handle);
+
+    /** 指定时间点之后的改账号次数（30 天内最多 1 次） */
+    int countHandleChangesSince(@Param("id") Long id, @Param("since") java.time.LocalDateTime since);
+
+    /** 记录一次改账号 */
+    int insertHandleChange(@Param("id") Long id);
 }

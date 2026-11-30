@@ -13,10 +13,22 @@
         <result property="createdAt" column="created_at"/>
         <result property="channel" column="channel_name"/>
         <result property="image" column="image"/>
+        <result property="images" column="images"
+                typeHandler="com.undercurrent.common.CsvListTypeHandler"/>
+        <result property="musicTrackId" column="music_track_id"/>
+        <result property="place" column="place"/>
+        <result property="pollId" column="poll_id"/>
         <result property="liked" column="liked"/>
         <result property="saved" column="saved"/>
         <result property="tags" column="tags"
                 typeHandler="com.undercurrent.common.CsvListTypeHandler"/>
+        <association property="quotedPost" javaType="com.undercurrent.vo.PostVO$QuotedPost"
+                     notNullColumn="quoted_id">
+            <id property="id" column="quoted_id"/>
+            <result property="authorName" column="quoted_author"/>
+            <result property="authorHandle" column="quoted_handle"/>
+            <result property="body" column="quoted_body"/>
+        </association>
         <association property="author" javaType="com.undercurrent.vo.UserVO">
             <id property="id" column="author_id"/>
             <result property="name" column="author_name"/>
@@ -46,7 +58,11 @@
 
     <sql id="baseColumns">
         t.id, t.body, t.likes_count, t.reposts_count, t.replies_count,
-        t.pinned, t.created_at, t.attachment_kind, t.attachment_track_id, t.image,
+        t.pinned, t.created_at, t.attachment_kind, t.attachment_track_id, t.image, t.images,
+        t.music_track_id, t.place,
+        (SELECT id FROM post_poll pp WHERE pp.post_id = t.id) AS poll_id,
+        qp.id AS quoted_id, qa.nickname AS quoted_author, qa.handle AS quoted_handle,
+        qp.body AS quoted_body,
         c.name AS channel_name,
         a.id AS author_id, a.nickname AS author_name, a.handle AS author_handle,
         a.avatar_hue AS author_hue, a.avatar AS author_avatar, a.city AS author_city, a.role AS author_role,
@@ -63,6 +79,8 @@
         JOIN app_user a ON a.id = t.author_id
         JOIN channel c ON c.id = t.channel_id
         LEFT JOIN track tr ON tr.id = t.attachment_track_id
+        LEFT JOIN post qp ON qp.id = t.quoted_post_id
+        LEFT JOIN app_user qa ON qa.id = qp.author_id
     </sql>
 
     <sql id="listWhere">
@@ -135,8 +153,10 @@
 
     <insert id="insert" parameterType="com.undercurrent.domain.Post"
             useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO post (author_id, channel_id, body, pinned, attachment_kind, attachment_track_id, image)
-        VALUES (#{authorId}, #{channelId}, #{body}, #{pinned}, #{attachmentKind}, #{attachmentTrackId}, #{image})
+        INSERT INTO post (author_id, channel_id, body, pinned, attachment_kind, attachment_track_id, image, images,
+                          quoted_post_id, music_track_id, place)
+        VALUES (#{authorId}, #{channelId}, #{body}, #{pinned}, #{attachmentKind}, #{attachmentTrackId}, #{image}, #{images},
+                #{quotedPostId}, #{musicTrackId}, #{place})
     </insert>
 
     <insert id="insertTags">
@@ -180,5 +200,26 @@
 
     <select id="existsSave" resultType="int">
         SELECT COUNT(*) FROM post_save WHERE user_id = #{userId} AND post_id = #{postId}
+    </select>
+
+    <!-- 引用选择器候选：saved 收藏 / liked 点赞 / mine 我发的 -->
+    <select id="selectCandidates" resultMap="ThreadVOMap">
+        SELECT <include refid="baseColumns"/>
+        <include refid="baseFrom"/>
+        <where>
+            <choose>
+                <when test="tab == 'saved'">
+                    AND EXISTS(SELECT 1 FROM post_save sv2 WHERE sv2.post_id = t.id AND sv2.user_id = #{viewerId})
+                </when>
+                <when test="tab == 'liked'">
+                    AND EXISTS(SELECT 1 FROM post_like lk2 WHERE lk2.post_id = t.id AND lk2.user_id = #{viewerId})
+                </when>
+                <otherwise>
+                    AND t.author_id = #{viewerId}
+                </otherwise>
+            </choose>
+        </where>
+        ORDER BY t.created_at DESC
+        LIMIT #{limit}
     </select>
 </mapper>

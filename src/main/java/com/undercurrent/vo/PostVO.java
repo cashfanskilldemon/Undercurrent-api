@@ -23,6 +23,19 @@ public class PostVO {
     /** 配图文件名，对应前端 /img/xxx */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private String image;
+    /** 全部配图（多图发帖），单图时与 image 同值 */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private List<String> images;
+    /** 引用的帖子（列表带摘要，详情带完整） */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private QuotedPost quotedPost;
+    /** 附带音乐的 track id（详情里 track 信息在 attachment 里） */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Long musicTrackId;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String place;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Long pollId;
     private LocalDateTime createdAt;
     /** 当前登录用户是否点过赞 / 收藏，未登录恒为 false */
     private Boolean liked;
@@ -45,5 +58,14 @@ public class PostVO {
         private String cover;
         private Integer durationSec;
         private Integer bpm;
+    }
+
+    /** 引用帖子的摘要 */
+    @Data
+    public static class QuotedPost {
+        private Long id;
+        private String authorName;
+        private String authorHandle;
+        private String body;
     }
 }

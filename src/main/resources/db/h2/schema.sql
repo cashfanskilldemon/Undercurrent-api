@@ -142,7 +142,11 @@ CREATE TABLE IF NOT EXISTS post (
   pinned              TINYINT(1)      NOT NULL DEFAULT 0,
   attachment_kind     VARCHAR(20)          NULL COMMENT 'track / plugin，NULL 表示无附件',
   attachment_track_id BIGINT UNSIGNED      NULL,
-  image               VARCHAR(120)         NULL COMMENT '发帖配图文件名，对应前端 /img/xxx',
+  image               VARCHAR(120)         NULL COMMENT '发帖配图文件名',
+  images              TEXT                 NULL COMMENT '发帖全部配图文件名，逗号分隔',
+  quoted_post_id      BIGINT UNSIGNED      NULL,
+  music_track_id      BIGINT UNSIGNED      NULL,
+  place               VARCHAR(120)         NULL,
   created_at          DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at          DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
@@ -224,6 +228,14 @@ CREATE TABLE IF NOT EXISTS user_name_change (
   changed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY (user_id, changed_at)
 ) ENGINE=InnoDB COMMENT='用户改名记录，用于 14 天两次限制';
+
+-- 账号修改记录（30 天内最多 1 次）
+CREATE TABLE IF NOT EXISTS user_handle_change (
+  id         BIGINT AUTO_INCREMENT PRIMARY KEY,
+  user_id    BIGINT UNSIGNED NOT NULL,
+  changed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY (user_id, changed_at)
+) ENGINE=InnoDB COMMENT='用户账号修改记录，用于 30 天一次限制';
 
 -- ------------------------------------------------------------
 -- 7. 标签统计（右栏「推荐关注」的话题热度）
@@ -341,3 +353,32 @@ CREATE TABLE IF NOT EXISTS user_link (
   PRIMARY KEY (id),
   KEY (user_id, sort_order)
 ) ENGINE=InnoDB COMMENT='个人主页外部链接';
+
+-- 发帖工具栏：表情库 / 投票
+CREATE TABLE IF NOT EXISTS sticker (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  uploader_id BIGINT NOT NULL,
+  name VARCHAR(60),
+  image VARCHAR(200) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS post_poll (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  post_id BIGINT NOT NULL,
+  duration_h INT NOT NULL DEFAULT 24,
+  ends_at DATETIME NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE IF NOT EXISTS poll_option (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  poll_id BIGINT NOT NULL,
+  label VARCHAR(120) NOT NULL,
+  sort_order INT NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS poll_vote (
+  id BIGINT AUTO_INCREMENT PRIMARY KEY,
+  option_id BIGINT NOT NULL,
+  poll_id BIGINT NOT NULL,
+  user_id BIGINT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

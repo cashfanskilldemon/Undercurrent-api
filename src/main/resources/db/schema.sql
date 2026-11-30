@@ -155,7 +155,11 @@ CREATE TABLE post (
   pinned              TINYINT(1)      NOT NULL DEFAULT 0,
   attachment_kind     VARCHAR(20)          NULL COMMENT 'track / plugin，NULL 表示无附件',
   attachment_track_id BIGINT UNSIGNED      NULL,
-  image               VARCHAR(120)         NULL COMMENT '发帖配图文件名，对应前端 /img/xxx',
+  image               VARCHAR(120)         NULL COMMENT '发帖首图文件名（兼容旧数据），对应前端 /img/xxx',
+  images              TEXT                 NULL COMMENT '发帖全部配图文件名，逗号分隔',
+  quoted_post_id      BIGINT UNSIGNED      NULL COMMENT '引用的帖子 id',
+  music_track_id      BIGINT UNSIGNED      NULL COMMENT '附带音乐 track id',
+  place               VARCHAR(120)         NULL COMMENT '发帖地点',
   created_at          DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at          DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
@@ -245,6 +249,15 @@ CREATE TABLE IF NOT EXISTS user_name_change (
   PRIMARY KEY (id),
   KEY idx_user_time (user_id, changed_at)
 ) ENGINE=InnoDB COMMENT='用户改名记录，用于 14 天两次限制';
+
+-- 账号修改记录（30 天内最多 1 次）
+CREATE TABLE IF NOT EXISTS user_handle_change (
+  id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
+  user_id    BIGINT UNSIGNED NOT NULL                COMMENT '用户 id',
+  changed_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '修改时间',
+  PRIMARY KEY (id),
+  KEY idx_user_handle_time (user_id, changed_at)
+) ENGINE=InnoDB COMMENT='用户账号修改记录，用于 30 天一次限制';
 
 -- ------------------------------------------------------------
 -- 7. 标签统计（右栏「推荐关注」的话题热度）

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.undercurrent.mapper.ComposerMapper">
+
+    <resultMap id="StickerMap" type="com.undercurrent.domain.Sticker">
+        <id property="id" column="id"/>
+        <result property="uploaderId" column="uploader_id"/>
+        <result property="name" column="name"/>
+        <result property="image" column="image"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+    <resultMap id="OptionMap" type="com.undercurrent.domain.PollOption">
+        <id property="id" column="id"/>
+        <result property="pollId" column="poll_id"/>
+        <result property="label" column="label"/>
+        <result property="sortOrder" column="sort_order"/>
+        <result property="votes" column="votes"/>
+    </resultMap>
+
+    <!-- 表情包 -->
+    <insert id="insertSticker" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO sticker (uploader_id, name, image) VALUES (#{uploaderId}, #{name}, #{image})
+    </insert>
+    <select id="selectStickers" resultMap="StickerMap">
+        SELECT id, uploader_id, name, image, created_at FROM sticker ORDER BY id DESC LIMIT #{limit}
+    </select>
+    <select id="selectSticker" resultMap="StickerMap">
+        SELECT id, uploader_id, name, image, created_at FROM sticker WHERE id = #{id}
+    </select>
+
+    <!-- 投票 -->
+    <insert id="insertPoll" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO post_poll (post_id, duration_h, ends_at)
+        VALUES (#{postId}, #{durationH}, DATE_ADD(NOW(), INTERVAL #{durationH} HOUR))
+    </insert>
+    <select id="selectPollId" resultType="java.lang.Long">
+        SELECT id FROM post_poll WHERE post_id = #{postId}
+    </select>
+    <insert id="insertPollOption">
+        INSERT INTO poll_option (poll_id, label, sort_order) VALUES (#{pollId}, #{label}, #{sortOrder})
+    </insert>
+    <select id="selectPollOptions" resultMap="OptionMap">
+        SELECT o.id, o.poll_id, o.label, o.sort_order,
+               (SELECT COUNT(*) FROM poll_vote v WHERE v.option_id = o.id) AS votes
+        FROM poll_option o WHERE o.poll_id = #{pollId} ORDER BY o.sort_order
+    </select>
+    <insert id="insertVote">
+        INSERT INTO poll_vote (poll_id, option_id, user_id) VALUES (#{pollId}, #{optionId}, #{userId})
+    </insert>
+    <select id="existsVote" resultType="int">
+        SELECT COUNT(*) FROM poll_vote WHERE poll_id = #{pollId} AND user_id = #{userId}
+    </select>
+    <select id="selectPollMeta" resultType="java.util.Map">
+        SELECT id, post_id AS postId, duration_h AS durationH,
+               ends_at AS endsAt,
+               TIMESTAMPDIFF(HOUR, NOW(), ends_at) AS hoursLeft
+        FROM post_poll WHERE id = #{pollId}
+    </select>
+</mapper>

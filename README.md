@@ -53,6 +53,8 @@ mysql -h 127.0.0.1 -u root -p --default-character-set=utf8mb4 < src/main/resourc
 | 8 | `2026-11-27/migration-post-rename.sql` | 帖子相关列 `thread_id` → `post_id`、索引与通知 href 同步 |
 | 9 | `2026-11-27/migration-avatar.sql` | 用户头像路径列 `avatar` |
 | 10 | `2026-11-27/migration-name-limit.sql` | 改名记录表 `user_name_change`（14 天内最多改 2 次） |
+| 11 | `migration-handle-limit.sql` | 账号修改记录表 `user_handle_change`（30 天内最多改 1 次） |
+| 12 | `migration-composer-tools.sql` | 发帖工具栏：公共表情库 `sticker`、投票 `post_poll`/`poll_option`/`poll_vote`，post 加 quoted_post_id/music_track_id/place |
 
 > 库名 `Undercurrent_test` 首字母大写，Linux 上 MySQL 区分大小写。
 > `--default-character-set=utf8mb4` 不要省略，否则中文会变问号。
