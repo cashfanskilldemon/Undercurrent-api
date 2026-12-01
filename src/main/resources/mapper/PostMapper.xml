@@ -15,6 +15,8 @@
         <result property="image" column="image"/>
         <result property="images" column="images"
                 typeHandler="com.undercurrent.common.CsvListTypeHandler"/>
+        <result property="videos" column="videos"
+                typeHandler="com.undercurrent.common.CsvListTypeHandler"/>
         <result property="musicTrackId" column="music_track_id"/>
         <result property="place" column="place"/>
         <result property="pollId" column="poll_id"/>
@@ -58,7 +60,7 @@
 
     <sql id="baseColumns">
         t.id, t.body, t.likes_count, t.reposts_count, t.replies_count,
-        t.pinned, t.created_at, t.attachment_kind, t.attachment_track_id, t.image, t.images,
+        t.pinned, t.created_at, t.attachment_kind, t.attachment_track_id, t.image, t.images, t.videos,
         t.music_track_id, t.place,
         (SELECT id FROM post_poll pp WHERE pp.post_id = t.id) AS poll_id,
         qp.id AS quoted_id, qa.nickname AS quoted_author, qa.handle AS quoted_handle,
@@ -153,9 +155,9 @@
 
     <insert id="insert" parameterType="com.undercurrent.domain.Post"
             useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO post (author_id, channel_id, body, pinned, attachment_kind, attachment_track_id, image, images,
+        INSERT INTO post (author_id, channel_id, body, pinned, attachment_kind, attachment_track_id, image, images, videos,
                           quoted_post_id, music_track_id, place)
-        VALUES (#{authorId}, #{channelId}, #{body}, #{pinned}, #{attachmentKind}, #{attachmentTrackId}, #{image}, #{images},
+        VALUES (#{authorId}, #{channelId}, #{body}, #{pinned}, #{attachmentKind}, #{attachmentTrackId}, #{image}, #{images}, #{videos},
                 #{quotedPostId}, #{musicTrackId}, #{place})
     </insert>
 

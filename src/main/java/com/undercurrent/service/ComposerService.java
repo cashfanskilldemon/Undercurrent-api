@@ -11,15 +11,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
-import javax.imageio.ImageIO;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.time.LocalDateTime;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashSet;
@@ -38,9 +37,34 @@ public class ComposerService {
     @Value("${app.upload.dir:./uploads}")
     private String uploadDir;
 
-    private static final int MAX_BYTES = 8 * 1024 * 1024;
+    /** 图片上限 20MB；视频上限 100MB */
+    private static final int MAX_IMAGE_BYTES = 20 * 1024 * 1024;
+    private static final long MAX_VIDEO_BYTES = 100L * 1024 * 1024;
 
-    /** 通用图片上传：落盘 uploads/{kind}s/{uuid}.png，返回相对路径供前端拼 API_BASE */
+    /** 图片魔数 → 扩展名。按真实格式落盘原字节，不再重编码（重编码会把 GIF 压成静态图、JPG 转 PNG 体积暴涨） */
+    private String sniffImageExt(byte[] b) {
+        if (b == null || b.length < 12) return null;
+        if ((b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8) return "jpg";                       // JPEG
+        if ((b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') return "png";   // PNG
+        if (b[0] == 'G' && b[1] == 'I' && b[2] == 'F') return "gif";                            // GIF
+        if (b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F'
+                && b[8] == 'W' && b[9] == 'E' && b[10] == 'B' && b[11] == 'P') return "webp";   // WEBP
+        return null;
+    }
+
+    /** 视频魔数 → 扩展名：ftyp 盒(mp4/mov) 与 EBML 头(webm) */
+    private String sniffVideoExt(byte[] b) {
+        if (b == null || b.length < 12) return null;
+        if (b[4] == 'f' && b[5] == 't' && b[6] == 'y' && b[7] == 'p') {
+            // 主要品牌 qt → mov，其余（isom/mp42/msnh 等）→ mp4
+            if ((b[8] == 'q' && b[9] == 't') || (b[8] == 'm' && b[9] == 'o' && b[10] == 'o' && b[11] == 'v')) return "mov";
+            return "mp4";
+        }
+        if ((b[0] & 0xFF) == 0x1A && (b[1] & 0xFF) == 0x45 && (b[2] & 0xFF) == 0xDF && (b[3] & 0xFF) == 0xA3) return "webm";
+        return null;
+    }
+
+    /** 通用图片上传：按真实格式原样落盘 uploads/{kind}s/{uuid}.{ext}，返回相对路径供前端拼 API_BASE */
     public String uploadImage(UploadImageRequest req, String kind) {
         if (req == null || req.getData() == null || req.getData().isBlank()) {
             throw new BusinessException(400, "请选择图片");
@@ -56,28 +80,56 @@ public class ComposerService {
         } catch (IllegalArgumentException e) {
             throw new BusinessException(400, "图片数据格式错误");
         }
-        if (bytes.length == 0 || bytes.length > MAX_BYTES) {
-            throw new BusinessException(400, "图片不能超过 8MB");
+        if (bytes.length == 0 || bytes.length > MAX_IMAGE_BYTES) {
+            throw new BusinessException(400, "图片不能超过 20MB");
         }
-        BufferedImage image;
-        try {
-            image = ImageIO.read(new ByteArrayInputStream(bytes));
-        } catch (IOException e) {
-            image = null;
-        }
-        if (image == null) {
-            throw new BusinessException(400, "图片无法识别");
+        String ext = sniffImageExt(bytes);
+        if (ext == null) {
+            throw new BusinessException(400, "图片格式不支持（仅支持 jpg / png / gif / webp）");
         }
         String dir = "stickers".equals(kind) ? "stickers" : "post-images";
-        String name = UUID.randomUUID().toString().replace("-", "") + ".png";
+        String name = UUID.randomUUID().toString().replace("-", "") + "." + ext;
         try {
             Path folder = Paths.get(uploadDir, dir);
             Files.createDirectories(folder);
-            ImageIO.write(image, "png", folder.resolve(name).toFile());
+            Files.write(folder.resolve(name), bytes);
         } catch (IOException e) {
             throw new BusinessException(500, "图片保存失败: " + e.getMessage());
         }
         return "/" + dir + "/" + name;
+    }
+
+    /** 发帖视频上传（multipart 直传）：≤100MB，mp4 / webm / mov，原样落盘 post-videos/{uuid}.{ext} */
+    public String uploadVideo(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new BusinessException(400, "请选择视频");
+        }
+        if (file.getSize() > MAX_VIDEO_BYTES) {
+            throw new BusinessException(400, "视频不能超过 100MB");
+        }
+        byte[] head;
+        try {
+            try (InputStream in = file.getInputStream()) {
+                head = in.readNBytes(12);
+            }
+        } catch (IOException e) {
+            throw new BusinessException(400, "视频读取失败");
+        }
+        String ext = sniffVideoExt(head);
+        if (ext == null) {
+            throw new BusinessException(400, "视频格式不支持（仅支持 mp4 / webm / mov）");
+        }
+        String name = UUID.randomUUID().toString().replace("-", "") + "." + ext;
+        try {
+            Path folder = Paths.get(uploadDir, "post-videos");
+            Files.createDirectories(folder);
+            try (InputStream in = file.getInputStream()) {
+                Files.copy(in, folder.resolve(name), StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException e) {
+            throw new BusinessException(500, "视频保存失败: " + e.getMessage());
+        }
+        return "/post-videos/" + name;
     }
 
     /** 上传表情到公共库，返回落库记录 */

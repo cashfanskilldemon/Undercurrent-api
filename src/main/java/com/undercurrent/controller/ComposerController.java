@@ -19,10 +19,17 @@ public class ComposerController {
 
     private final ComposerService composerService;
 
-    /** 发帖配图上传，返回 /post-images/xxx.png */
+    /** 发帖配图上传，返回 /post-images/xxx.{jpg|png|gif|webp} */
     @PostMapping("/image")
     public ApiResponse<Map<String, String>> uploadImage(@RequestBody UploadImageRequest req) {
         return ApiResponse.ok(Map.of("path", composerService.uploadImage(req, "post")));
+    }
+
+    /** 发帖视频上传（multipart 直传，≤100MB），返回 /post-videos/xxx.{mp4|webm|mov} */
+    @PostMapping(value = "/video", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ApiResponse<Map<String, String>> uploadVideo(
+            @org.springframework.web.bind.annotation.RequestParam("file") org.springframework.web.multipart.MultipartFile file) {
+        return ApiResponse.ok(Map.of("path", composerService.uploadVideo(file)));
     }
 
     /** 上传表情到公共库 */

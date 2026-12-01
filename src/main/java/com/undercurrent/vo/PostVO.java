@@ -26,6 +26,9 @@ public class PostVO {
     /** 全部配图（多图发帖），单图时与 image 同值 */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private List<String> images;
+    /** 全部视频（发帖带视频时），对应前端 /post-videos/xxx */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private List<String> videos;
     /** 引用的帖子（列表带摘要，详情带完整） */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private QuotedPost quotedPost;

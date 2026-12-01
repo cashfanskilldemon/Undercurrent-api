@@ -8,6 +8,11 @@ server:
 spring:
   application:
     name: undercurrent-api
+  servlet:
+    multipart:
+      # 发帖视频 multipart 直传上限（业务层再校验 100MB，这里留余量给 base64 图片大请求）
+      max-file-size: 110MB
+      max-request-size: 120MB
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     # 连接信息全部走环境变量，仓库里不留任何凭据。

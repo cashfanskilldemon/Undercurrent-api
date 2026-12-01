@@ -144,6 +144,7 @@ CREATE TABLE IF NOT EXISTS post (
   attachment_track_id BIGINT UNSIGNED      NULL,
   image               VARCHAR(120)         NULL COMMENT '发帖配图文件名',
   images              TEXT                 NULL COMMENT '发帖全部配图文件名，逗号分隔',
+  videos              TEXT                 NULL COMMENT '发帖全部视频文件名，逗号分隔',
   quoted_post_id      BIGINT UNSIGNED      NULL,
   music_track_id      BIGINT UNSIGNED      NULL,
   place               VARCHAR(120)         NULL,

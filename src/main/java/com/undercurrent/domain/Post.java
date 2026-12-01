@@ -20,6 +20,8 @@ public class Post {
     private String image;
     /** 全部配图文件名，逗号分隔（首图与 image 一致） */
     private String images;
+    /** 全部视频文件名，逗号分隔（前端按媒体顺序混合传，后端按 /post-videos/ 前缀拆出） */
+    private String videos;
     private Long quotedPostId;
     private Long musicTrackId;
     private String place;

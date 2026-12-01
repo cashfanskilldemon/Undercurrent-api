@@ -157,6 +157,7 @@ CREATE TABLE post (
   attachment_track_id BIGINT UNSIGNED      NULL,
   image               VARCHAR(120)         NULL COMMENT '发帖首图文件名（兼容旧数据），对应前端 /img/xxx',
   images              TEXT                 NULL COMMENT '发帖全部配图文件名，逗号分隔',
+  videos              TEXT                 NULL COMMENT '发帖全部视频文件名，逗号分隔',
   quoted_post_id      BIGINT UNSIGNED      NULL COMMENT '引用的帖子 id',
   music_track_id      BIGINT UNSIGNED      NULL COMMENT '附带音乐 track id',
   place               VARCHAR(120)         NULL COMMENT '发帖地点',

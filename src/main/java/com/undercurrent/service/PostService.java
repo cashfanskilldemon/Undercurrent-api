@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -91,13 +92,23 @@ public class PostService {
         t.setPinned(false);
         t.setAttachmentKind(req.getAttachmentKind());
         t.setAttachmentTrackId(req.getAttachmentTrackId());
-        // 多图：images 优先，退化兼容旧的单 image 字段；image 列同步存首图
-        List<String> imgs = (req.getImages() != null && !req.getImages().isEmpty())
+        // 多媒体：前端把图+视频按顺序混合在 images 里传，按 /post-videos/ 前缀拆开落库；
+        // 为空时退化兼容旧的单 image 字段；image 列同步存首图
+        List<String> media = (req.getImages() != null && !req.getImages().isEmpty())
                 ? req.getImages()
                 : (req.getImage() != null && !req.getImage().isBlank() ? List.of(req.getImage()) : List.of());
+        List<String> imgs = new ArrayList<>();
+        List<String> vids = new ArrayList<>();
+        for (String m : media) {
+            if (m != null && m.startsWith("/post-videos/")) vids.add(m);
+            else if (m != null && !m.isBlank()) imgs.add(m);
+        }
         if (!imgs.isEmpty()) {
             t.setImage(imgs.get(0));
             t.setImages(String.join(",", imgs));
+        }
+        if (!vids.isEmpty()) {
+            t.setVideos(String.join(",", vids));
         }
         t.setQuotedPostId(req.getQuotedPostId());
         t.setMusicTrackId(req.getMusicTrackId());
