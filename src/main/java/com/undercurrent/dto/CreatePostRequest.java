@@ -28,7 +28,8 @@ public class CreatePostRequest {
     /** 配图文件名，对应前端 /img/xxx，可为空 */
     private String image;
 
-    /** 全部配图文件名（多图发帖），逗号由后端拼接；为空时退化用 image */
+    /** 全部配图文件名（多图发帖），逗号由后端拼接；为空时退化用 image，最多 9 张 */
+    @Size(max = 9, message = "最多上传 9 张图片")
     private List<String> images;
 
     /** 引用的帖子 id */
