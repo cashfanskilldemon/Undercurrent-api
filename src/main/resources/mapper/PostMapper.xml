@@ -22,6 +22,8 @@
         <result property="visibility" column="visibility"/>
         <result property="collaborators" column="collaborators"
                 typeHandler="com.undercurrent.common.CsvListTypeHandler"/>
+        <result property="hiddenFrom" column="hidden_from"
+                typeHandler="com.undercurrent.common.CsvListTypeHandler"/>
         <result property="aiLabel" column="ai_label"/>
         <result property="scheduledAt" column="scheduled_at"/>
         <result property="hideCounts" column="hide_counts"/>
@@ -71,7 +73,7 @@
     <sql id="baseColumns">
         t.id, t.body, t.likes_count, t.reposts_count, t.replies_count,
         t.pinned, t.created_at, t.attachment_kind, t.attachment_track_id, t.image, t.images, t.videos,
-        t.music_track_id, t.place, t.visibility, t.collaborators, t.ai_label, t.scheduled_at,
+        t.music_track_id, t.place, t.visibility, t.collaborators, t.hidden_from, t.ai_label, t.scheduled_at,
         t.hide_counts, t.comments_disabled, t.share_threads, t.auto_threads, t.alt_text,
         (SELECT id FROM post_poll pp WHERE pp.post_id = t.id) AS poll_id,
         qp.id AS quoted_id, qa.nickname AS quoted_author, qa.handle AS quoted_handle,
@@ -167,10 +169,10 @@
     <insert id="insert" parameterType="com.undercurrent.domain.Post"
             useGeneratedKeys="true" keyProperty="id">
         INSERT INTO post (author_id, channel_id, body, pinned, attachment_kind, attachment_track_id, image, images, videos,
-                          quoted_post_id, music_track_id, place, visibility, collaborators, ai_label, scheduled_at,
+                          quoted_post_id, music_track_id, place, visibility, collaborators, hidden_from, ai_label, scheduled_at,
                           hide_counts, comments_disabled, share_threads, auto_threads, alt_text)
         VALUES (#{authorId}, #{channelId}, #{body}, #{pinned}, #{attachmentKind}, #{attachmentTrackId}, #{image}, #{images}, #{videos},
-                #{quotedPostId}, #{musicTrackId}, #{place}, #{visibility}, #{collaborators}, #{aiLabel}, #{scheduledAt},
+                #{quotedPostId}, #{musicTrackId}, #{place}, #{visibility}, #{collaborators}, #{hiddenFrom}, #{aiLabel}, #{scheduledAt},
                 #{hideCounts}, #{commentsDisabled}, #{shareThreads}, #{autoThreads}, #{altText})
     </insert>
 

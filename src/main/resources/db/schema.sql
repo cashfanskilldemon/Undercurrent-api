@@ -163,6 +163,7 @@ CREATE TABLE post (
   place               VARCHAR(120)         NULL COMMENT '发帖地点',
   visibility          VARCHAR(16)      NOT NULL DEFAULT 'public' COMMENT '可见范围：public 公开 / private 私密 / blocked 屏蔽',
   collaborators       TEXT                 NULL COMMENT '合作者用户 id，逗号分隔',
+  hidden_from         TEXT                 NULL COMMENT '不可见名单用户 id，逗号分隔（这些人看不到帖子）',
   ai_label            TINYINT(1)       NOT NULL DEFAULT 0 COMMENT 'AI 生成内容标识',
   scheduled_at        DATETIME             NULL COMMENT '定时发布时间，NULL 立即发布',
   hide_counts         TINYINT(1)       NOT NULL DEFAULT 0 COMMENT '隐藏获赞数与浏览量（仅作者可见）',

@@ -121,6 +121,8 @@ public class PostService {
         t.setVisibility("private".equals(vis) || "blocked".equals(vis) ? vis : "public");
         t.setCollaborators(req.getCollaborators() == null || req.getCollaborators().isEmpty()
                 ? null : String.join(",", req.getCollaborators().stream().map(String::valueOf).toList()));
+        t.setHiddenFrom(req.getHiddenFrom() == null || req.getHiddenFrom().isEmpty()
+                ? null : String.join(",", req.getHiddenFrom().stream().map(String::valueOf).toList()));
         t.setAiLabel(Boolean.TRUE.equals(req.getAiLabel()));
         t.setHideCounts(Boolean.TRUE.equals(req.getHideCounts()));
         t.setCommentsDisabled(Boolean.TRUE.equals(req.getCommentsDisabled()));

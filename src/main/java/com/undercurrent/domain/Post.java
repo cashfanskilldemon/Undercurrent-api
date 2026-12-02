@@ -29,6 +29,8 @@ public class Post {
     private String visibility;
     /** 合作者用户 id，逗号分隔 */
     private String collaborators;
+    /** 不可见名单用户 id，逗号分隔（这些人看不到帖子） */
+    private String hiddenFrom;
     /** 是否添加 AI 生成内容标识 */
     private Boolean aiLabel;
     /** 定时发布时间，空表示立即发布 */

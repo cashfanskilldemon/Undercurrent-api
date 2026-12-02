@@ -150,6 +150,7 @@ CREATE TABLE IF NOT EXISTS post (
   place               VARCHAR(120)         NULL,
   visibility          VARCHAR(16)     NOT NULL DEFAULT 'public' COMMENT 'public/private/blocked',
   collaborators       TEXT                 NULL COMMENT '合作者用户 id，逗号分隔',
+  hidden_from         TEXT                 NULL COMMENT '不可见名单用户 id，逗号分隔',
   ai_label            TINYINT(1)      NOT NULL DEFAULT 0,
   scheduled_at        DATETIME             NULL COMMENT '定时发布，NULL 立即发布',
   hide_counts         TINYINT(1)      NOT NULL DEFAULT 0,

@@ -44,6 +44,9 @@ public class PostVO {
     /** 合作者用户 id */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private List<String> collaborators;
+    /** 不可见名单用户 id */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private List<String> hiddenFrom;
     private Boolean aiLabel;
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private LocalDateTime scheduledAt;

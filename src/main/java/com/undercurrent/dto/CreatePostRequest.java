@@ -48,6 +48,10 @@ public class CreatePostRequest {
     @Size(max = 10, message = "最多 10 位合作者")
     private List<Long> collaborators;
 
+    /** 不可见名单：这些用户看不到这篇帖子 */
+    @Size(max = 200, message = "不可见名单最多 200 人")
+    private List<Long> hiddenFrom;
+
     /** 是否添加 AI 生成内容标识 */
     private Boolean aiLabel;
 
