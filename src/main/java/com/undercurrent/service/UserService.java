@@ -41,6 +41,11 @@ public class UserService {
         return userMapper.selectSuggested(viewerId, keyword, Math.min(50, Math.max(1, limit)));
     }
 
+    /** 合作者 / 不可见名单候选：最近聊天优先，其次关注，再按粉丝数 */
+    public List<UserProfileVO> collaborators(Long viewerId, String keyword, int limit) {
+        return userMapper.selectCollaborators(viewerId, keyword, Math.min(50, Math.max(1, limit)));
+    }
+
     public UserProfileVO detail(Long id, Long viewerId) {
         UserProfileVO vo = userMapper.selectProfile(id, viewerId);
         if (vo == null) {

@@ -15,6 +15,11 @@ public interface UserMapper {
                                         @Param("keyword") String keyword,
                                         @Param("limit") int limit);
 
+    /** 合作者/不可见名单候选：最近聊过天的优先，其次我关注的人，再按粉丝数 */
+    List<UserProfileVO> selectCollaborators(@Param("viewerId") Long viewerId,
+                                            @Param("keyword") String keyword,
+                                            @Param("limit") int limit);
+
     UserProfileVO selectProfile(@Param("id") Long id, @Param("viewerId") Long viewerId);
 
     UserProfileVO selectByHandle(@Param("handle") String handle, @Param("viewerId") Long viewerId);

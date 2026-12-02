@@ -43,6 +43,29 @@
         LIMIT #{limit}
     </select>
 
+    <!-- 合作者候选：最近聊天 → 我关注的 → 粉丝数。
+         聊天功能还没上线时 chat_thread 为空，自动退化为「关注优先、粉丝数排序」。
+         user_a_id < user_b_id 存储，所以用 LEAST/GREATEST 匹配当前用户。 -->
+    <select id="selectCollaborators" resultMap="UserProfileMap">
+        SELECT <include refid="profileColumns"/>
+        FROM app_user u
+        LEFT JOIN chat_thread ct
+               ON ct.user_a_id = LEAST(#{viewerId}, u.id)
+              AND ct.user_b_id = GREATEST(#{viewerId}, u.id)
+        WHERE u.status = 1
+        <if test="viewerId != null">AND u.id != #{viewerId}</if>
+        <if test="keyword != null and keyword != ''">
+            AND (u.nickname LIKE CONCAT('%', #{keyword}, '%')
+                 OR u.handle LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        ORDER BY (ct.last_message_at IS NULL) ASC,
+                 ct.last_message_at DESC,
+                 EXISTS(SELECT 1 FROM user_follow f
+                         WHERE f.follower_id = #{viewerId} AND f.followee_id = u.id) DESC,
+                 u.followers_count DESC, u.id
+        LIMIT #{limit}
+    </select>
+
     <select id="selectProfile" resultMap="UserProfileMap">
         SELECT <include refid="profileColumns"/>
         FROM app_user u

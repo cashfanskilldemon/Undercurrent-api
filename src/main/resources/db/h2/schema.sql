@@ -231,6 +231,35 @@ CREATE TABLE IF NOT EXISTS user_follow (
 ) ENGINE=InnoDB COMMENT='关注关系';
 
 -- ------------------------------------------------------------
+-- 私聊：会话与消息（合作者排序用「最近聊天」优先）
+-- ------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS chat_thread (
+  id                   BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_a_id            BIGINT UNSIGNED NOT NULL,
+  user_b_id            BIGINT UNSIGNED NOT NULL,
+  last_message_at      DATETIME            NULL,
+  last_message_preview VARCHAR(120)        NULL,
+  created_at           DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  CONSTRAINT uk_chat_pair UNIQUE (user_a_id, user_b_id),
+  KEY (user_a_id, last_message_at DESC),
+  KEY (user_b_id, last_message_at DESC)
+) ENGINE=InnoDB COMMENT='私聊会话';
+
+CREATE TABLE IF NOT EXISTS chat_message (
+  id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  thread_id    BIGINT UNSIGNED NOT NULL,
+  sender_id    BIGINT UNSIGNED NOT NULL,
+  body         TEXT            NOT NULL,
+  content_type VARCHAR(16)     NOT NULL DEFAULT 'text',
+  read_at      DATETIME            NULL,
+  created_at   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY (thread_id, created_at),
+  KEY (sender_id)
+) ENGINE=InnoDB COMMENT='私聊消息';
+
+-- ------------------------------------------------------------
 -- 改名字记录（14 天内最多 2 次）
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS user_name_change (

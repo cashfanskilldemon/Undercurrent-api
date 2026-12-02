@@ -37,6 +37,15 @@ public class UserController {
         return ApiResponse.ok(userService.suggested(userId, q, limit));
     }
 
+    /** 合作者 / 不可见名单候选：最近聊天优先，其次我关注的，再按粉丝数 */
+    @GetMapping("/collaborators")
+    public ApiResponse<List<UserProfileVO>> collaborators(
+            @RequestParam(required = false) String q,
+            @RequestParam(defaultValue = "24") int limit,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        return ApiResponse.ok(userService.collaborators(userId, q, limit));
+    }
+
     @GetMapping("/{id}")
     public ApiResponse<UserProfileVO> detail(
             @PathVariable Long id,
