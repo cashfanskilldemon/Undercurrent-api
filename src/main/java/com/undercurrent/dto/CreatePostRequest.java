@@ -41,6 +41,34 @@ public class CreatePostRequest {
     /** 发帖地点 */
     private String place;
 
+    /** 可见范围：public 公开 / private 私密 / blocked 屏蔽，默认 public */
+    private String visibility;
+
+    /** 合作者用户 id */
+    @Size(max = 10, message = "最多 10 位合作者")
+    private List<Long> collaborators;
+
+    /** 是否添加 AI 生成内容标识 */
+    private Boolean aiLabel;
+
+    /** 定时发布时间：yyyy-MM-ddTHH:mm 或 ISO 格式，空表示立即发布 */
+    private String scheduledAt;
+
+    /** 隐藏获赞数与浏览量（仅作者可见） */
+    private Boolean hideCounts;
+
+    /** 关闭评论 */
+    private Boolean commentsDisabled;
+
+    /** 分享到 Threads，默认 true */
+    private Boolean shareThreads;
+
+    /** 自动分享到 Threads */
+    private Boolean autoThreads;
+
+    /** 图片无障碍替代文本 */
+    private String altText;
+
     /** 投票（一个帖子最多一个） */
     private CreatePollRequest poll;
 }

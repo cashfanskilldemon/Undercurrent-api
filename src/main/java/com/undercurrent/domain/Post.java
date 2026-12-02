@@ -25,6 +25,24 @@ public class Post {
     private Long quotedPostId;
     private Long musicTrackId;
     private String place;
+    /** 可见范围：public 公开 / private 私密 / blocked 屏蔽 */
+    private String visibility;
+    /** 合作者用户 id，逗号分隔 */
+    private String collaborators;
+    /** 是否添加 AI 生成内容标识 */
+    private Boolean aiLabel;
+    /** 定时发布时间，空表示立即发布 */
+    private LocalDateTime scheduledAt;
+    /** 隐藏获赞数与浏览量（仅作者可见） */
+    private Boolean hideCounts;
+    /** 关闭评论 */
+    private Boolean commentsDisabled;
+    /** 分享到 Threads */
+    private Boolean shareThreads;
+    /** 自动分享到 Threads */
+    private Boolean autoThreads;
+    /** 无障碍替代文本 */
+    private String altText;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 }

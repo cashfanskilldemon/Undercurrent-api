@@ -39,6 +39,20 @@ public class PostVO {
     private String place;
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private Long pollId;
+    /** 可见范围：public 公开 / private 私密 / blocked 屏蔽 */
+    private String visibility;
+    /** 合作者用户 id */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private List<String> collaborators;
+    private Boolean aiLabel;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private LocalDateTime scheduledAt;
+    private Boolean hideCounts;
+    private Boolean commentsDisabled;
+    private Boolean shareThreads;
+    private Boolean autoThreads;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String altText;
     private LocalDateTime createdAt;
     /** 当前登录用户是否点过赞 / 收藏，未登录恒为 false */
     private Boolean liked;

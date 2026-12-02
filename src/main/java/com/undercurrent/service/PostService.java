@@ -11,6 +11,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -113,6 +116,18 @@ public class PostService {
         t.setQuotedPostId(req.getQuotedPostId());
         t.setMusicTrackId(req.getMusicTrackId());
         t.setPlace(req.getPlace() == null || req.getPlace().isBlank() ? null : req.getPlace().trim());
+        // 发布设置：可见范围只接受三个枚举值，其余落 public；开关按截图默认值兜底
+        String vis = req.getVisibility();
+        t.setVisibility("private".equals(vis) || "blocked".equals(vis) ? vis : "public");
+        t.setCollaborators(req.getCollaborators() == null || req.getCollaborators().isEmpty()
+                ? null : String.join(",", req.getCollaborators().stream().map(String::valueOf).toList()));
+        t.setAiLabel(Boolean.TRUE.equals(req.getAiLabel()));
+        t.setHideCounts(Boolean.TRUE.equals(req.getHideCounts()));
+        t.setCommentsDisabled(Boolean.TRUE.equals(req.getCommentsDisabled()));
+        t.setShareThreads(req.getShareThreads() == null || req.getShareThreads());
+        t.setAutoThreads(Boolean.TRUE.equals(req.getAutoThreads()));
+        t.setScheduledAt(parseSchedule(req.getScheduledAt()));
+        t.setAltText(req.getAltText() == null || req.getAltText().isBlank() ? null : req.getAltText().trim());
         postMapper.insert(t);
 
         if (req.getTags() != null && !req.getTags().isEmpty()) {
@@ -122,6 +137,25 @@ public class PostService {
             composerService.createPoll(t.getId(), req.getPoll());
         }
         return detail(t.getId(), authorId);
+    }
+
+    /** 解析定时发布时间：兼容 2026-12-03T10:00、带秒、带时区（ISO）三种；解析失败按立即发布 */
+    private LocalDateTime parseSchedule(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String v = raw.trim();
+        try {
+            if (v.endsWith("Z") || v.matches(".*[+-]\\d{2}:?\\d{2}$")) {
+                return OffsetDateTime.parse(v).toLocalDateTime();
+            }
+            if (v.length() <= 16) {
+                return LocalDateTime.parse(v, DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm"));
+            }
+            return LocalDateTime.parse(v);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** 点赞切换，返回最新状态与计数 */
