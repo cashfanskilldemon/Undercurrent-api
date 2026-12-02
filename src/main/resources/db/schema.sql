@@ -253,7 +253,7 @@ CREATE TABLE user_follow (
 -- ------------------------------------------------------------
 -- 私聊：会话与消息（合作者排序用「最近聊天」优先）
 -- ------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS chat_thread (
+CREATE TABLE IF NOT EXISTS chat_conversation (
   id                   BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   user_a_id            BIGINT UNSIGNED NOT NULL COMMENT '较小的 user id',
   user_b_id            BIGINT UNSIGNED NOT NULL COMMENT '较大的 user id',
@@ -267,15 +267,15 @@ CREATE TABLE IF NOT EXISTS chat_thread (
 ) ENGINE=InnoDB COMMENT='私聊会话（user_a_id < user_b_id，一对用户只有一条）';
 
 CREATE TABLE IF NOT EXISTS chat_message (
-  id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  thread_id    BIGINT UNSIGNED NOT NULL,
-  sender_id    BIGINT UNSIGNED NOT NULL,
-  body         TEXT            NOT NULL,
-  content_type VARCHAR(16)     NOT NULL DEFAULT 'text' COMMENT 'text / image / post',
-  read_at      DATETIME            NULL COMMENT '对方已读时间',
-  created_at   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  conversation_id BIGINT UNSIGNED NOT NULL,
+  sender_id       BIGINT UNSIGNED NOT NULL,
+  body            TEXT            NOT NULL,
+  content_type    VARCHAR(16)     NOT NULL DEFAULT 'text' COMMENT 'text / image / post',
+  read_at         DATETIME            NULL COMMENT '对方已读时间',
+  created_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
-  KEY idx_thread_time (thread_id, created_at),
+  KEY idx_conv_time (conversation_id, created_at),
   KEY idx_sender (sender_id)
 ) ENGINE=InnoDB COMMENT='私聊消息';
 
