@@ -46,6 +46,11 @@ public class UserService {
         return userMapper.selectCollaborators(viewerId, keyword, Math.min(50, Math.max(1, limit)));
     }
 
+    /** 推荐关注：按喜欢的风格 / 艺人重叠度排序 */
+    public List<UserProfileVO> recommended(Long viewerId, int limit) {
+        return userMapper.selectRecommended(viewerId, Math.min(20, Math.max(1, limit)));
+    }
+
     public UserProfileVO detail(Long id, Long viewerId) {
         UserProfileVO vo = userMapper.selectProfile(id, viewerId);
         if (vo == null) {

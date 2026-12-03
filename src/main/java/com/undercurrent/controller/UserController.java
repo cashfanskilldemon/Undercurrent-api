@@ -37,6 +37,14 @@ public class UserController {
         return ApiResponse.ok(userService.suggested(userId, q, limit));
     }
 
+    /** 推荐关注：按与当前用户喜欢的风格 / 艺人重叠度排序 */
+    @GetMapping("/recommended")
+    public ApiResponse<List<UserProfileVO>> recommended(
+            @RequestParam(defaultValue = "6") int limit,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        return ApiResponse.ok(userService.recommended(userId, limit));
+    }
+
     /** 合作者 / 不可见名单候选：最近聊天优先，其次我关注的，再按粉丝数 */
     @GetMapping("/collaborators")
     public ApiResponse<List<UserProfileVO>> collaborators(

@@ -66,6 +66,27 @@
         LIMIT #{limit}
     </select>
 
+    <!-- 推荐关注：按 user_interest（风格 / 艺人）重叠度排序，重叠越多越靠前；没有兴趣数据时退化为粉丝数 -->
+    <select id="selectRecommended" resultMap="UserProfileMap">
+        SELECT <include refid="profileColumns"/>
+        FROM app_user u
+        LEFT JOIN (
+            SELECT ui2.user_id AS uid, COUNT(*) AS overlap
+            FROM user_interest ui1
+            JOIN user_interest ui2 ON ui2.kind = ui1.kind AND ui2.ref = ui1.ref
+            WHERE ui1.user_id = #{viewerId} AND ui2.user_id != #{viewerId}
+            GROUP BY ui2.user_id
+        ) m ON m.uid = u.id
+        WHERE u.status = 1
+        <if test="viewerId != null">
+            AND u.id != #{viewerId}
+            AND NOT EXISTS(SELECT 1 FROM user_follow f
+                            WHERE f.follower_id = #{viewerId} AND f.followee_id = u.id)
+        </if>
+        ORDER BY COALESCE(m.overlap, 0) DESC, u.followers_count DESC, u.id
+        LIMIT #{limit}
+    </select>
+
     <select id="selectProfile" resultMap="UserProfileMap">
         SELECT <include refid="profileColumns"/>
         FROM app_user u
