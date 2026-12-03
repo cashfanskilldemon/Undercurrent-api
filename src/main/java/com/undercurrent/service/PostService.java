@@ -44,17 +44,23 @@ public class PostService {
 
     public PageResult<PostVO> list(String channel, String keyword, String tag,
                                      Long viewerId, int page, int size) {
-        return list(channel, keyword, tag, viewerId, false, page, size);
+        return list(channel, keyword, tag, null, viewerId, false, page, size);
     }
 
     /** 关注流：onlyFollowing=true 时只返回自己与已关注作者的帖子 */
     public PageResult<PostVO> list(String channel, String keyword, String tag,
                                      Long viewerId, boolean onlyFollowing, int page, int size) {
+        return list(channel, keyword, tag, null, viewerId, onlyFollowing, page, size);
+    }
+
+    /** 带作者过滤：authorId 非空时只返回该用户的帖子（个人主页 / 悬停卡预览用） */
+    public PageResult<PostVO> list(String channel, String keyword, String tag, Long authorId,
+                                     Long viewerId, boolean onlyFollowing, int page, int size) {
         Integer channelId = resolveChannel(channel);
         int offset = Math.max(0, (page - 1) * size);
-        List<PostVO> rows = postMapper.selectList(channelId, keyword, tag,
+        List<PostVO> rows = postMapper.selectList(channelId, keyword, tag, authorId,
                 viewerId, onlyFollowing, offset, size);
-        long total = postMapper.countList(channelId, keyword, tag, viewerId, onlyFollowing);
+        long total = postMapper.countList(channelId, keyword, tag, authorId, viewerId, onlyFollowing);
         return PageResult.of(rows, total, page, size);
     }
 

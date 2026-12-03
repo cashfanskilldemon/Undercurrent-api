@@ -107,6 +107,7 @@
             <if test="tag != null and tag != ''">
                 AND EXISTS(SELECT 1 FROM post_tag tt2 WHERE tt2.post_id = t.id AND tt2.tag = #{tag})
             </if>
+            <if test="authorId != null">AND t.author_id = #{authorId}</if>
             <if test="following != null and following and viewerId != null">
                 AND (t.author_id = #{viewerId}
                      OR EXISTS(SELECT 1 FROM user_follow uf

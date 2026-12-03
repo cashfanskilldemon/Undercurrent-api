@@ -28,11 +28,12 @@ public class PostController {
             @RequestParam(required = false) String channel,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) String tag,
+            @RequestParam(required = false) Long author,
             @RequestParam(required = false, defaultValue = "false") boolean following,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestHeader(value = "X-User-Id", required = false) Long userId) {
-        return ApiResponse.ok(postService.list(channel, keyword, tag, userId,
+        return ApiResponse.ok(postService.list(channel, keyword, tag, author, userId,
                 following, normPage(page), normSize(size)));
     }
 

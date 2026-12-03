@@ -15,6 +15,7 @@ public interface PostMapper {
     List<PostVO> selectList(@Param("channelId") Integer channelId,
                               @Param("keyword") String keyword,
                               @Param("tag") String tag,
+                              @Param("authorId") Long authorId,
                               @Param("viewerId") Long viewerId,
                               @Param("following") Boolean following,
                               @Param("offset") int offset,
@@ -23,6 +24,7 @@ public interface PostMapper {
     long countList(@Param("channelId") Integer channelId,
                    @Param("keyword") String keyword,
                    @Param("tag") String tag,
+                   @Param("authorId") Long authorId,
                    @Param("viewerId") Long viewerId,
                    @Param("following") Boolean following);
 
