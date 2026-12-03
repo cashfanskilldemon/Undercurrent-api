@@ -51,6 +51,16 @@ public class UserService {
         return userMapper.selectRecommended(viewerId, Math.min(20, Math.max(1, limit)));
     }
 
+    /** 粉丝列表（谁关注了他） */
+    public List<UserProfileVO> followers(Long userId, Long viewerId, String keyword, int limit) {
+        return userMapper.selectFollowers(userId, viewerId, keyword, Math.min(100, Math.max(1, limit)));
+    }
+
+    /** 关注列表（他关注了谁） */
+    public List<UserProfileVO> following(Long userId, Long viewerId, String keyword, int limit) {
+        return userMapper.selectFollowing(userId, viewerId, keyword, Math.min(100, Math.max(1, limit)));
+    }
+
     public UserProfileVO detail(Long id, Long viewerId) {
         UserProfileVO vo = userMapper.selectProfile(id, viewerId);
         if (vo == null) {

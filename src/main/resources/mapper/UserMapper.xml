@@ -87,6 +87,34 @@
         LIMIT #{limit}
     </select>
 
+    <!-- 粉丝列表：谁关注了他 -->
+    <select id="selectFollowers" resultMap="UserProfileMap">
+        SELECT <include refid="profileColumns"/>
+        FROM user_follow f
+        JOIN app_user u ON u.id = f.follower_id
+        WHERE f.followee_id = #{userId} AND u.status = 1
+        <if test="keyword != null and keyword != ''">
+            AND (u.nickname LIKE CONCAT('%', #{keyword}, '%')
+                 OR u.handle LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        ORDER BY f.created_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 关注列表：他关注了谁 -->
+    <select id="selectFollowing" resultMap="UserProfileMap">
+        SELECT <include refid="profileColumns"/>
+        FROM user_follow f
+        JOIN app_user u ON u.id = f.followee_id
+        WHERE f.follower_id = #{userId} AND u.status = 1
+        <if test="keyword != null and keyword != ''">
+            AND (u.nickname LIKE CONCAT('%', #{keyword}, '%')
+                 OR u.handle LIKE CONCAT('%', #{keyword}, '%'))
+        </if>
+        ORDER BY f.created_at DESC
+        LIMIT #{limit}
+    </select>
+
     <select id="selectProfile" resultMap="UserProfileMap">
         SELECT <include refid="profileColumns"/>
         FROM app_user u

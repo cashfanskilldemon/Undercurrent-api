@@ -37,6 +37,26 @@ public class UserController {
         return ApiResponse.ok(userService.suggested(userId, q, limit));
     }
 
+    /** 粉丝列表 */
+    @GetMapping("/{id}/followers")
+    public ApiResponse<List<UserProfileVO>> followers(
+            @PathVariable Long id,
+            @RequestParam(required = false) String q,
+            @RequestParam(defaultValue = "50") int limit,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        return ApiResponse.ok(userService.followers(id, userId, q, limit));
+    }
+
+    /** 关注列表 */
+    @GetMapping("/{id}/following")
+    public ApiResponse<List<UserProfileVO>> following(
+            @PathVariable Long id,
+            @RequestParam(required = false) String q,
+            @RequestParam(defaultValue = "50") int limit,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        return ApiResponse.ok(userService.following(id, userId, q, limit));
+    }
+
     /** 推荐关注：按与当前用户喜欢的风格 / 艺人重叠度排序 */
     @GetMapping("/recommended")
     public ApiResponse<List<UserProfileVO>> recommended(

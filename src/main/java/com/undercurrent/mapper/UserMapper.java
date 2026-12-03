@@ -23,6 +23,18 @@ public interface UserMapper {
     /** 推荐关注：按与当前用户「喜欢的风格/艺人」重叠度排序，其次粉丝数 */
     List<UserProfileVO> selectRecommended(@Param("viewerId") Long viewerId, @Param("limit") int limit);
 
+    /** 某人的粉丝列表（关注了他的人），按关注时间倒序 */
+    List<UserProfileVO> selectFollowers(@Param("userId") Long userId,
+                                        @Param("viewerId") Long viewerId,
+                                        @Param("keyword") String keyword,
+                                        @Param("limit") int limit);
+
+    /** 某人关注的人，按关注时间倒序 */
+    List<UserProfileVO> selectFollowing(@Param("userId") Long userId,
+                                        @Param("viewerId") Long viewerId,
+                                        @Param("keyword") String keyword,
+                                        @Param("limit") int limit);
+
     UserProfileVO selectProfile(@Param("id") Long id, @Param("viewerId") Long viewerId);
 
     UserProfileVO selectByHandle(@Param("handle") String handle, @Param("viewerId") Long viewerId);
