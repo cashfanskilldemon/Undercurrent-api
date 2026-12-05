@@ -3,8 +3,10 @@ package com.undercurrent.controller;
 import com.undercurrent.common.ApiResponse;
 import com.undercurrent.common.PageResult;
 import com.undercurrent.dto.CreatePostRequest;
+import com.undercurrent.dto.CreateReplyRequest;
 import com.undercurrent.service.PostService;
 import com.undercurrent.vo.PostVO;
+import com.undercurrent.vo.ReplyVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
@@ -59,6 +61,14 @@ public class PostController {
     public ApiResponse<PostVO> create(@Valid @RequestBody CreatePostRequest req,
                                         @RequestHeader(value = "X-User-Id", required = false) Long userId) {
         return ApiResponse.ok(postService.create(req, userId));
+    }
+
+    /** 发表回复 */
+    @PostMapping("/{id}/replies")
+    public ApiResponse<ReplyVO> reply(@PathVariable Long id,
+                                      @Valid @RequestBody CreateReplyRequest req,
+                                      @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        return ApiResponse.ok(postService.reply(id, req, userId));
     }
 
     /** 点赞 / 取消点赞 */

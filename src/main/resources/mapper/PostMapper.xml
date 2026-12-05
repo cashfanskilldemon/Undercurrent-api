@@ -28,6 +28,7 @@
         <result property="scheduledAt" column="scheduled_at"/>
         <result property="hideCounts" column="hide_counts"/>
         <result property="commentsDisabled" column="comments_disabled"/>
+        <result property="replyScope" column="reply_scope"/>
         <result property="shareThreads" column="share_threads"/>
         <result property="autoThreads" column="auto_threads"/>
         <result property="altText" column="alt_text"/>
@@ -74,7 +75,7 @@
         t.id, t.body, t.likes_count, t.reposts_count, t.replies_count,
         t.pinned, t.created_at, t.attachment_kind, t.attachment_track_id, t.image, t.images, t.videos,
         t.music_track_id, t.place, t.visibility, t.collaborators, t.hidden_from, t.ai_label, t.scheduled_at,
-        t.hide_counts, t.comments_disabled, t.share_threads, t.auto_threads, t.alt_text,
+        t.hide_counts, t.comments_disabled, t.reply_scope, t.share_threads, t.auto_threads, t.alt_text,
         (SELECT id FROM post_poll pp WHERE pp.post_id = t.id) AS poll_id,
         qp.id AS quoted_id, qa.nickname AS quoted_author, qa.handle AS quoted_handle,
         qp.body AS quoted_body,
@@ -113,6 +114,9 @@
                      OR EXISTS(SELECT 1 FROM user_follow uf
                                WHERE uf.follower_id = #{viewerId} AND uf.followee_id = t.author_id))
             </if>
+            AND (t.scheduled_at IS NULL
+                 OR t.scheduled_at &lt;= NOW()
+                 OR (#{viewerId} IS NOT NULL AND t.author_id = #{viewerId}))
         </where>
     </sql>
 
@@ -167,14 +171,37 @@
         ORDER BY r.created_at ASC
     </select>
 
+    <select id="selectReplyById" resultMap="ReplyVOMap">
+        SELECT r.id, r.parent_id, r.body, r.likes_count, r.created_at,
+               a.id AS author_id, a.nickname AS author_name, a.handle AS author_handle,
+               a.avatar_hue AS author_hue, a.avatar AS author_avatar, a.city AS author_city, a.role AS author_role,
+               a.verified AS author_verified,
+               EXISTS(SELECT 1 FROM reply_like rl WHERE rl.reply_id = r.id AND rl.user_id = #{viewerId}) AS liked
+        FROM post_reply r
+        JOIN app_user a ON a.id = r.author_id
+        WHERE r.id = #{id}
+    </select>
+
+    <select id="selectReplyMeta" resultType="com.undercurrent.domain.Post">
+        SELECT id, author_id, body, comments_disabled, reply_scope, scheduled_at
+        FROM post
+        WHERE id = #{id}
+    </select>
+
+    <insert id="insertReply" parameterType="com.undercurrent.domain.PostReply"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO post_reply (post_id, author_id, parent_id, body)
+        VALUES (#{postId}, #{authorId}, #{parentId}, #{body})
+    </insert>
+
     <insert id="insert" parameterType="com.undercurrent.domain.Post"
             useGeneratedKeys="true" keyProperty="id">
         INSERT INTO post (author_id, channel_id, body, pinned, attachment_kind, attachment_track_id, image, images, videos,
                           quoted_post_id, music_track_id, place, visibility, collaborators, hidden_from, ai_label, scheduled_at,
-                          hide_counts, comments_disabled, share_threads, auto_threads, alt_text)
+                          hide_counts, comments_disabled, reply_scope, share_threads, auto_threads, alt_text)
         VALUES (#{authorId}, #{channelId}, #{body}, #{pinned}, #{attachmentKind}, #{attachmentTrackId}, #{image}, #{images}, #{videos},
                 #{quotedPostId}, #{musicTrackId}, #{place}, #{visibility}, #{collaborators}, #{hiddenFrom}, #{aiLabel}, #{scheduledAt},
-                #{hideCounts}, #{commentsDisabled}, #{shareThreads}, #{autoThreads}, #{altText})
+                #{hideCounts}, #{commentsDisabled}, #{replyScope}, #{shareThreads}, #{autoThreads}, #{altText})
     </insert>
 
     <insert id="insertTags">

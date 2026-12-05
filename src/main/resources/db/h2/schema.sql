@@ -155,6 +155,7 @@ CREATE TABLE IF NOT EXISTS post (
   scheduled_at        DATETIME             NULL COMMENT '定时发布，NULL 立即发布',
   hide_counts         TINYINT(1)      NOT NULL DEFAULT 0,
   comments_disabled   TINYINT(1)      NOT NULL DEFAULT 0,
+  reply_scope         VARCHAR(20)     NOT NULL DEFAULT 'anyone',
   share_threads       TINYINT(1)      NOT NULL DEFAULT 1,
   auto_threads        TINYINT(1)      NOT NULL DEFAULT 0,
   alt_text            TEXT                 NULL COMMENT '图片无障碍替代文本',
@@ -393,3 +394,6 @@ CREATE TABLE IF NOT EXISTS poll_vote (
   user_id BIGINT NOT NULL,
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+-- 幂等补列：保留本地 H2 库已有数据时自动补齐新字段
+ALTER TABLE post ADD COLUMN IF NOT EXISTS reply_scope VARCHAR(20) NOT NULL DEFAULT 'anyone';

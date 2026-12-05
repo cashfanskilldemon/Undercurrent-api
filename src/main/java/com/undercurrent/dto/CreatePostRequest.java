@@ -64,6 +64,9 @@ public class CreatePostRequest {
     /** 关闭评论 */
     private Boolean commentsDisabled;
 
+    /** 谁能回复和引用：anyone / followers / following / mentioned */
+    private String replyScope;
+
     /** 分享到 Threads，默认 true */
     private Boolean shareThreads;
 

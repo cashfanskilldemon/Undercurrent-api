@@ -168,6 +168,7 @@ CREATE TABLE post (
   scheduled_at        DATETIME             NULL COMMENT '定时发布时间，NULL 立即发布',
   hide_counts         TINYINT(1)       NOT NULL DEFAULT 0 COMMENT '隐藏获赞数与浏览量（仅作者可见）',
   comments_disabled   TINYINT(1)       NOT NULL DEFAULT 0 COMMENT '关闭评论',
+  reply_scope         VARCHAR(20)      NOT NULL DEFAULT 'anyone' COMMENT '谁能回复和引用：anyone / followers / following / mentioned',
   share_threads       TINYINT(1)       NOT NULL DEFAULT 1 COMMENT '分享到 Threads',
   auto_threads        TINYINT(1)       NOT NULL DEFAULT 0 COMMENT '自动分享到 Threads',
   alt_text            TEXT                 NULL COMMENT '图片无障碍替代文本',

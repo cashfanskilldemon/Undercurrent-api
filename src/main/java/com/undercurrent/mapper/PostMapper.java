@@ -1,6 +1,7 @@
 package com.undercurrent.mapper;
 
 import com.undercurrent.domain.Post;
+import com.undercurrent.domain.PostReply;
 import com.undercurrent.vo.ReplyVO;
 import com.undercurrent.vo.PostVO;
 import org.apache.ibatis.annotations.Mapper;
@@ -31,6 +32,12 @@ public interface PostMapper {
     PostVO selectDetail(@Param("id") Long id, @Param("viewerId") Long viewerId);
 
     List<ReplyVO> selectReplies(@Param("postId") Long postId, @Param("viewerId") Long viewerId);
+
+    ReplyVO selectReplyById(@Param("id") Long id, @Param("viewerId") Long viewerId);
+
+    Post selectReplyMeta(@Param("id") Long id);
+
+    int insertReply(PostReply reply);
 
     int insert(Post post);
 

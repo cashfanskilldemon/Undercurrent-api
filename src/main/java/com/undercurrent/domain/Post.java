@@ -39,6 +39,8 @@ public class Post {
     private Boolean hideCounts;
     /** 关闭评论 */
     private Boolean commentsDisabled;
+    /** 谁能回复和引用：anyone / followers / following / mentioned */
+    private String replyScope;
     /** 分享到 Threads */
     private Boolean shareThreads;
     /** 自动分享到 Threads */

@@ -52,6 +52,7 @@ public class PostVO {
     private LocalDateTime scheduledAt;
     private Boolean hideCounts;
     private Boolean commentsDisabled;
+    private String replyScope;
     private Boolean shareThreads;
     private Boolean autoThreads;
     @JsonInclude(JsonInclude.Include.NON_NULL)

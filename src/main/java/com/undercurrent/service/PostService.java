@@ -3,10 +3,16 @@ package com.undercurrent.service;
 import com.undercurrent.common.BusinessException;
 import com.undercurrent.common.PageResult;
 import com.undercurrent.domain.Post;
+import com.undercurrent.domain.PostReply;
 import com.undercurrent.dto.CreatePostRequest;
+import com.undercurrent.dto.CreateReplyRequest;
 import com.undercurrent.mapper.MetaMapper;
+import com.undercurrent.mapper.NotificationMapper;
 import com.undercurrent.mapper.PostMapper;
+import com.undercurrent.mapper.UserMapper;
 import com.undercurrent.vo.PostVO;
+import com.undercurrent.vo.ReplyVO;
+import com.undercurrent.vo.UserProfileVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,6 +24,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 @Service
 @RequiredArgsConstructor
@@ -25,6 +32,8 @@ public class PostService {
 
     private final PostMapper postMapper;
     private final MetaMapper metaMapper;
+    private final UserMapper userMapper;
+    private final NotificationMapper notificationMapper;
     private final ComposerService composerService;
 
     /** 频道名或 slug 解析成 id；「全部」或空返回 null 表示不过滤 */
@@ -119,12 +128,21 @@ public class PostService {
         if (!vids.isEmpty()) {
             t.setVideos(String.join(",", vids));
         }
+        if (req.getQuotedPostId() != null) {
+            Post quoted = postMapper.selectReplyMeta(req.getQuotedPostId());
+            if (quoted != null) {
+                checkInteractionScope(quoted, authorId, "引用");
+            }
+        }
         t.setQuotedPostId(req.getQuotedPostId());
         t.setMusicTrackId(req.getMusicTrackId());
         t.setPlace(req.getPlace() == null || req.getPlace().isBlank() ? null : req.getPlace().trim());
-        // 发布设置：可见范围只接受三个枚举值，其余落 public；开关按截图默认值兜底
+        // 发布设置：可见范围只接受三个枚举值，其余落 public；谁能回复和引用落 anyone
         String vis = req.getVisibility();
         t.setVisibility("private".equals(vis) || "blocked".equals(vis) ? vis : "public");
+        String scope = req.getReplyScope();
+        t.setReplyScope("followers".equals(scope) || "following".equals(scope) || "mentioned".equals(scope)
+                ? scope : "anyone");
         t.setCollaborators(req.getCollaborators() == null || req.getCollaborators().isEmpty()
                 ? null : String.join(",", req.getCollaborators().stream().map(String::valueOf).toList()));
         t.setHiddenFrom(req.getHiddenFrom() == null || req.getHiddenFrom().isEmpty()
@@ -187,6 +205,66 @@ public class PostService {
         r.put("liked", !liked);
         r.put("likes", postMapper.selectLikesCount(postId));
         return r;
+    }
+
+    /** 校验「谁能回复和引用」权限，作者本人不受限制 */
+    private void checkInteractionScope(Post target, Long actorId, String actionLabel) {
+        if (target.getAuthorId().equals(actorId)) return;
+        String scope = target.getReplyScope();
+        if (scope == null || "anyone".equals(scope)) return;
+        if ("followers".equals(scope)) {
+            if (userMapper.existsFollow(actorId, target.getAuthorId()) == 0) {
+                throw new BusinessException(403, "仅作者的粉丝可" + actionLabel);
+            }
+            return;
+        }
+        if ("following".equals(scope)) {
+            if (userMapper.existsFollow(target.getAuthorId(), actorId) == 0) {
+                throw new BusinessException(403, "仅作者关注的主页可" + actionLabel);
+            }
+            return;
+        }
+        if ("mentioned".equals(scope)) {
+            UserProfileVO actor = userMapper.selectProfile(actorId, null);
+            String handle = actor == null ? null : actor.getHandle();
+            String postBody = target.getBody() == null ? "" : target.getBody();
+            boolean mentioned = handle != null && !handle.isBlank() && Pattern.compile(
+                    "(?i)(?:^|[^a-z0-9_.])@" + Pattern.quote(handle) + "(?:$|[^a-z0-9_.])"
+            ).matcher(postBody).find();
+            if (!mentioned) {
+                throw new BusinessException(403, "仅作者提及的主页可" + actionLabel);
+            }
+        }
+    }
+
+    /** 发表帖子回复：校验允许回复开关与回复权限范围，入库并更新计数 */
+    @Transactional
+    public ReplyVO reply(Long postId, CreateReplyRequest req, Long userId) {
+        if (userId == null) {
+            throw new BusinessException(401, "请先登录");
+        }
+        Post target = postMapper.selectReplyMeta(postId);
+        if (target == null) {
+            throw BusinessException.notFound("帖子");
+        }
+        if (Boolean.TRUE.equals(target.getCommentsDisabled())) {
+            throw new BusinessException(403, "作者已关闭评论");
+        }
+        checkInteractionScope(target, userId, "回复");
+
+        PostReply r = new PostReply();
+        r.setPostId(postId);
+        r.setAuthorId(userId);
+        r.setParentId(req.getParentId());
+        r.setBody(req.getBody().trim());
+        postMapper.insertReply(r);
+        postMapper.addReplyCount(postId, 1);
+
+        if (!target.getAuthorId().equals(userId)) {
+            String preview = r.getBody().length() > 40 ? r.getBody().substring(0, 40) + "…" : r.getBody();
+            notificationMapper.insert(target.getAuthorId(), userId, "reply", preview, "/post/" + postId);
+        }
+        return postMapper.selectReplyById(r.getId(), userId);
     }
 
     /** 收藏切换 */
