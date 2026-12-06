@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.undercurrent.mapper.StoryMapper">
+
+    <resultMap id="StoryVOMap" type="com.undercurrent.vo.StoryVO">
+        <id property="id" column="id"/>
+        <result property="userId" column="user_id"/>
+        <result property="title" column="title"/>
+        <result property="mediaUrl" column="media_url"/>
+        <result property="mediaKind" column="media_kind"/>
+        <result property="caption" column="caption"/>
+        <result property="createdAt" column="created_at"/>
+        <association property="author" javaType="com.undercurrent.vo.UserVO">
+            <id property="id" column="author_id"/>
+            <result property="name" column="author_name"/>
+            <result property="handle" column="author_handle"/>
+            <result property="hue" column="author_hue"/>
+            <result property="avatar" column="author_avatar"/>
+            <result property="city" column="author_city"/>
+            <result property="role" column="author_role"/>
+            <result property="verified" column="author_verified"/>
+        </association>
+    </resultMap>
+
+    <sql id="baseSelect">
+        SELECT s.id, s.user_id, s.title, s.media_url, s.media_kind, s.caption, s.created_at,
+               u.id AS author_id, u.nickname AS author_name, u.handle AS author_handle,
+               u.avatar_hue AS author_hue, u.avatar AS author_avatar, u.city AS author_city,
+               u.role AS author_role, u.verified AS author_verified
+        FROM story s
+        JOIN app_user u ON u.id = s.user_id
+    </sql>
+
+    <select id="selectByUser" resultMap="StoryVOMap">
+        <include refid="baseSelect"/>
+        WHERE s.user_id = #{userId}
+        ORDER BY s.created_at ASC, s.id ASC
+    </select>
+
+    <select id="selectById" resultMap="StoryVOMap">
+        <include refid="baseSelect"/>
+        WHERE s.id = #{id}
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id" parameterType="com.undercurrent.domain.Story">
+        INSERT INTO story (user_id, title, media_url, media_kind, caption)
+        VALUES (#{userId}, #{title}, #{mediaUrl}, #{mediaKind}, #{caption})
+    </insert>
+
+    <delete id="deleteById">
+        DELETE FROM story WHERE id = #{id} AND user_id = #{userId}
+    </delete>
+
+</mapper>
