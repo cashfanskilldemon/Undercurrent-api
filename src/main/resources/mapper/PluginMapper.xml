@@ -75,4 +75,14 @@
         <include refid="baseFrom"/>
         WHERE p.id = #{id}
     </select>
+
+    <insert id="insert" parameterType="com.undercurrent.domain.Plugin"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO plugin (maker_id, name, category_id, price, rating, reviews_count,
+                            downloads, formats, os, version, file_size, hue, knobs,
+                            tagline, description, updated_at)
+        VALUES (#{makerId}, #{name}, #{categoryId}, #{price}, 0.0, 0,
+                0, #{formats}, #{os}, #{version}, #{fileSize}, #{hue}, #{knobs},
+                #{tagline}, #{description}, NOW())
+    </insert>
 </mapper>
