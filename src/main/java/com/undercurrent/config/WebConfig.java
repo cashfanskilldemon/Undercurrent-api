@@ -28,6 +28,10 @@ public class WebConfig implements WebMvcConfigurer {
                 .addResourceLocations("file:" + dir + "post-videos/");
         registry.addResourceHandler("/stickers/**")
                 .addResourceLocations("file:" + dir + "stickers/");
+        registry.addResourceHandler("/plugin-covers/**")
+                .addResourceLocations("file:" + dir + "plugin-covers/");
+        registry.addResourceHandler("/plugin-files/**")
+                .addResourceLocations("file:" + dir + "plugin-files/");
     }
 
     @Override

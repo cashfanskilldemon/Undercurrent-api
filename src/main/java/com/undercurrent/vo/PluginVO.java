@@ -24,6 +24,12 @@ public class PluginVO {
     private Integer hue;
     private Integer knobs;
     private String tagline;
+    /** 封面图路径 /plugin-covers/xxx.jpg */
+    private String cover;
+    /** 插件包/安装包路径 /plugin-files/xxx.zip */
+    private String filePath;
+    /** 下载时展示的原始文件名 */
+    private String fileName;
     private String description;
     private LocalDateTime updatedAt;
 }

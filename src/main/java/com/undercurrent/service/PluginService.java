@@ -68,6 +68,9 @@ public class PluginService {
         p.setHue(req.getHue() == null ? 0 : Math.max(0, Math.min(360, req.getHue())));
         p.setKnobs(req.getKnobs() == null ? 0 : Math.max(0, Math.min(8, req.getKnobs())));
         p.setTagline(trimToNull(req.getTagline()));
+        p.setCover(trimToNull(req.getCover()));
+        p.setFilePath(trimToNull(req.getFilePath()));
+        p.setFileName(trimToNull(req.getFileName()));
         p.setDescription(trimToNull(req.getDescription()));
         pluginMapper.insert(p);
         return detail(p.getId());

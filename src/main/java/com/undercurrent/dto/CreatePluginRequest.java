@@ -28,6 +28,18 @@ public class CreatePluginRequest {
     @Size(max = 120, message = "简介最多 120 字")
     private String tagline;
 
+    /** 封面图路径，由 POST /api/plugins/upload-cover 返回 */
+    @Size(max = 160)
+    private String cover;
+
+    /** 插件包/安装包路径，由 POST /api/plugins/upload-file 返回 */
+    @Size(max = 200)
+    private String filePath;
+
+    /** 原始文件名 */
+    @Size(max = 120)
+    private String fileName;
+
     /** 详细描述 */
     @Size(max = 2000, message = "描述最多 2000 字")
     private String description;

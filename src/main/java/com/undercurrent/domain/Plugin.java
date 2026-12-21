@@ -23,6 +23,9 @@ public class Plugin {
     private Integer hue;
     private Integer knobs;
     private String tagline;
+    private String cover;
+    private String filePath;
+    private String fileName;
     private String description;
     private LocalDateTime updatedAt;
     private LocalDateTime createdAt;
