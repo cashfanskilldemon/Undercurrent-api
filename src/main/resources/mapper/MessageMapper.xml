@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.undercurrent.mapper.MessageMapper">
+
+    <resultMap id="ConversationVOMap" type="com.undercurrent.vo.ConversationVO">
+        <id property="id" column="id"/>
+        <result property="lastMessage" column="last_message"/>
+        <result property="lastSenderId" column="last_sender_id"/>
+        <result property="lastMessageAt" column="last_message_at"/>
+        <result property="unreadCount" column="unread_count"/>
+        <association property="peer" javaType="com.undercurrent.vo.UserVO">
+            <id property="id" column="peer_id"/>
+            <result property="name" column="peer_name"/>
+            <result property="handle" column="peer_handle"/>
+            <result property="hue" column="peer_hue"/>
+            <result property="avatar" column="peer_avatar"/>
+            <result property="city" column="peer_city"/>
+            <result property="role" column="peer_role"/>
+            <result property="verified" column="peer_verified"/>
+            <result property="followers" column="peer_followers"/>
+        </association>
+    </resultMap>
+
+    <resultMap id="DirectMessageVOMap" type="com.undercurrent.vo.DirectMessageVO">
+        <id property="id" column="id"/>
+        <result property="conversationId" column="conversation_id"/>
+        <result property="senderId" column="sender_id"/>
+        <result property="content" column="content"/>
+        <result property="msgType" column="msg_type"/>
+        <result property="mediaUrl" column="media_url"/>
+        <result property="trackId" column="track_id"/>
+        <result property="read" column="is_read"/>
+        <result property="createdAt" column="created_at"/>
+        <association property="track" javaType="com.undercurrent.vo.PostVO$TrackBrief">
+            <id property="id" column="t_id"/>
+            <result property="title" column="t_title"/>
+            <result property="cover" column="t_cover"/>
+            <result property="durationSec" column="t_duration_sec"/>
+            <result property="bpm" column="t_bpm"/>
+        </association>
+    </resultMap>
+
+    <sql id="msgSelect">
+        SELECT m.id, m.conversation_id, m.sender_id, m.content,
+               m.msg_type, m.media_url, m.track_id, m.is_read, m.created_at,
+               t.id AS t_id, t.title AS t_title, t.cover AS t_cover,
+               t.duration_sec AS t_duration_sec, t.bpm AS t_bpm
+        FROM direct_message m
+        LEFT JOIN track t ON t.id = m.track_id
+    </sql>
+
+    <sql id="convSelect">
+        SELECT
+            c.id,
+            COALESCE(c.last_message_at, c.created_at) AS last_message_at,
+            (SELECT CASE m.msg_type
+                        WHEN 'image' THEN '[图片]'
+                        WHEN 'sticker' THEN '[表情]'
+                        WHEN 'track' THEN CONCAT('[作品] ', COALESCE((SELECT title FROM track WHERE id = m.track_id), ''))
+                        ELSE m.content
+                    END
+             FROM direct_message m WHERE m.conversation_id = c.id ORDER BY m.id DESC LIMIT 1) AS last_message,
+            (SELECT m.sender_id FROM direct_message m WHERE m.conversation_id = c.id ORDER BY m.id DESC LIMIT 1) AS last_sender_id,
+            (SELECT COUNT(*) FROM direct_message m
+             WHERE m.conversation_id = c.id AND m.sender_id != #{userId} AND m.is_read = 0) AS unread_count,
+            u.id AS peer_id,
+            u.nickname AS peer_name,
+            u.handle AS peer_handle,
+            u.avatar_hue AS peer_hue,
+            u.avatar AS peer_avatar,
+            u.city AS peer_city,
+            u.role AS peer_role,
+            u.verified AS peer_verified,
+            u.followers_count AS peer_followers
+        FROM conversation c
+        JOIN app_user u ON u.id = CASE WHEN c.user_a = #{userId} THEN c.user_b ELSE c.user_a END
+    </sql>
+
+    <select id="selectConversations" resultMap="ConversationVOMap">
+        <include refid="convSelect"/>
+        WHERE c.user_a = #{userId} OR c.user_b = #{userId}
+        ORDER BY COALESCE(c.last_message_at, c.created_at) DESC, c.id DESC
+    </select>
+
+    <select id="selectConversationById" resultMap="ConversationVOMap">
+        <include refid="convSelect"/>
+        WHERE c.id = #{id} AND (c.user_a = #{userId} OR c.user_b = #{userId})
+        LIMIT 1
+    </select>
+
+    <select id="selectConversationParticipants" resultType="java.util.HashMap">
+        SELECT id, user_a, user_b FROM conversation WHERE id = #{id} LIMIT 1
+    </select>
+
+    <select id="selectConversationIdByPair" resultType="java.lang.Long">
+        SELECT id FROM conversation WHERE user_a = #{userA} AND user_b = #{userB} LIMIT 1
+    </select>
+
+    <insert id="insertConversationIgnore">
+        INSERT IGNORE INTO conversation (user_a, user_b, last_message_at)
+        VALUES (#{userA}, #{userB}, NOW())
+    </insert>
+
+    <select id="countBlockEitherWay" resultType="int">
+        SELECT COUNT(*) FROM user_block
+        WHERE (blocker_id = #{u1} AND blocked_id = #{u2})
+           OR (blocker_id = #{u2} AND blocked_id = #{u1})
+    </select>
+
+    <select id="selectMessagesAfter" resultMap="DirectMessageVOMap">
+        <include refid="msgSelect"/>
+        WHERE m.conversation_id = #{conversationId} AND m.id &gt; #{afterId}
+        ORDER BY m.id ASC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectRecentMessages" resultMap="DirectMessageVOMap">
+        SELECT * FROM (
+            <include refid="msgSelect"/>
+            WHERE m.conversation_id = #{conversationId}
+            ORDER BY m.id DESC
+            LIMIT #{limit}
+        ) sub
+        ORDER BY sub.id ASC
+    </select>
+
+    <insert id="insertMessage" parameterType="com.undercurrent.vo.DirectMessageVO"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO direct_message (conversation_id, sender_id, content, msg_type, media_url, track_id, is_read)
+        VALUES (#{conversationId}, #{senderId}, #{content}, #{msgType}, #{mediaUrl}, #{trackId}, 0)
+    </insert>
+
+    <select id="selectMessageById" resultMap="DirectMessageVOMap">
+        <include refid="msgSelect"/>
+        WHERE m.id = #{id}
+        LIMIT 1
+    </select>
+
+    <update id="touchConversation">
+        UPDATE conversation SET last_message_at = NOW() WHERE id = #{id}
+    </update>
+
+    <update id="markRead">
+        UPDATE direct_message
+        SET is_read = 1
+        WHERE conversation_id = #{conversationId}
+          AND sender_id != #{readerId}
+          AND is_read = 0
+    </update>
+
+    <select id="countUnread" resultType="int">
+        SELECT COUNT(*)
+        FROM direct_message m
+        JOIN conversation c ON c.id = m.conversation_id
+        WHERE (c.user_a = #{userId} OR c.user_b = #{userId})
+          AND m.sender_id != #{userId}
+          AND m.is_read = 0
+    </select>
+</mapper>

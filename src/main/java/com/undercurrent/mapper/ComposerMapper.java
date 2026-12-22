@@ -17,6 +17,8 @@ public interface ComposerMapper {
                       @Param("name") String name,
                       @Param("image") String image);
     List<Sticker> selectStickers(@Param("limit") int limit);
+    List<Sticker> selectMyStickers(@Param("userId") Long userId, @Param("limit") int limit);
+    Sticker findStickerByUserAndImage(@Param("userId") Long userId, @Param("image") String image);
     Sticker selectSticker(@Param("id") Long id);
 
     // ---- 投票 ----

@@ -87,7 +87,7 @@ public class ComposerService {
         if (ext == null) {
             throw new BusinessException(400, "图片格式不支持（仅支持 jpg / png / gif / webp）");
         }
-        String dir = "stickers".equals(kind) ? "stickers" : "post-images";
+        String dir = ("sticker".equals(kind) || "stickers".equals(kind)) ? "stickers" : "post-images";
         String name = UUID.randomUUID().toString().replace("-", "") + "." + ext;
         try {
             Path folder = Paths.get(uploadDir, dir);
@@ -144,11 +144,36 @@ public class ComposerService {
             name = name.substring(0, 60);
         }
         composerMapper.insertSticker(userId, name, path);
-        return composerMapper.selectStickers(1).stream().findFirst().orElse(null);
+        return composerMapper.selectMyStickers(userId, 1).stream().findFirst().orElse(null);
     }
 
-    public List<Sticker> listStickers(int limit) {
-        return composerMapper.selectStickers(Math.min(200, Math.max(1, limit)));
+    /** 把聊天里别人发的表情包收藏进自己的表情库（复用原文件路径，按用户去重） */
+    @Transactional
+    public Sticker saveSticker(Long userId, String rawImage, String rawName) {
+        if (userId == null) {
+            throw new BusinessException(401, "请先登录");
+        }
+        String image = rawImage == null ? "" : rawImage.trim();
+        boolean safePath = (image.startsWith("/stickers/") || image.startsWith("/post-images/"))
+                && !image.contains("..") && !image.contains(" ") && image.length() <= 200;
+        if (!safePath) {
+            throw new BusinessException(400, "无效的表情图片路径");
+        }
+        Sticker existing = composerMapper.findStickerByUserAndImage(userId, image);
+        if (existing != null) return existing;
+        String name = rawName == null || rawName.isBlank() ? "表情" : rawName.trim();
+        if (name.length() > 60) name = name.substring(0, 60);
+        composerMapper.insertSticker(userId, name, image);
+        return composerMapper.findStickerByUserAndImage(userId, image);
+    }
+
+    public List<Sticker> listStickers(int limit, boolean mine, Long userId) {
+        int safe = Math.min(200, Math.max(1, limit));
+        if (mine) {
+            if (userId == null) throw new BusinessException(401, "请先登录");
+            return composerMapper.selectMyStickers(userId, safe);
+        }
+        return composerMapper.selectStickers(safe);
     }
 
     /** 建投票（发帖时调用），返回 pollId */

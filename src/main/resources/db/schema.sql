@@ -92,8 +92,11 @@ CREATE TABLE track (
   plays          INT UNSIGNED    NOT NULL DEFAULT 0,
   likes_count    INT UNSIGNED    NOT NULL DEFAULT 0,
   comments_count INT UNSIGNED    NOT NULL DEFAULT 0,
-  cover          VARCHAR(120)         NULL COMMENT '封面文件名',
+  cover          VARCHAR(200)         NULL COMMENT '封面文件名或 /track-covers/xxx',
+  audio_path     VARCHAR(200)         NULL COMMENT '音频文件路径 /track-audio/xxx',
+  audio_name     VARCHAR(120)         NULL COMMENT '原始音频文件名',
   blurb          VARCHAR(500)         NULL COMMENT '一句话描述',
+  lyrics         TEXT                 NULL COMMENT '歌词文本（支持 [mm:ss] LRC 或纯文本）',
   spec_json      JSON                 NULL COMMENT '鼓机序列/bass/chord，前端可视化用',
   released_at    DATETIME             NULL,
   created_at     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -102,6 +105,18 @@ CREATE TABLE track (
   KEY idx_genre_release (genre_id, released_at DESC),
   KEY idx_plays (plays DESC)
 ) ENGINE=InnoDB COMMENT='作品';
+
+DROP TABLE IF EXISTS track_comment;
+CREATE TABLE track_comment (
+  id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  track_id   BIGINT UNSIGNED NOT NULL,
+  user_id    BIGINT UNSIGNED NOT NULL,
+  at_sec     INT UNSIGNED         NULL COMMENT '时间轴秒数，NULL 为普通评论',
+  body       VARCHAR(500)    NOT NULL,
+  created_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_track_time (track_id, created_at DESC)
+) ENGINE=InnoDB COMMENT='作品时间轴评论';
 
 DROP TABLE IF EXISTS track_tag;
 CREATE TABLE track_tag (
@@ -132,6 +147,7 @@ CREATE TABLE plugin (
   knobs         TINYINT UNSIGNED  NOT NULL DEFAULT 0 COMMENT '图形旋钮数量',
   tagline       VARCHAR(120)          NULL,
   cover         VARCHAR(160)          NULL COMMENT '封面图路径 /plugin-covers/xxx.jpg',
+  covers        TEXT                  NULL COMMENT '多张封面/预览图路径，逗号分隔',
   file_path     VARCHAR(200)          NULL COMMENT '插件包/安装包路径 /plugin-files/xxx.zip',
   file_name     VARCHAR(120)          NULL COMMENT '原始文件名（下载时展示）',
   description   TEXT                  NULL,
@@ -326,7 +342,10 @@ CREATE TABLE direct_message (
   id              BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   conversation_id BIGINT UNSIGNED NOT NULL COMMENT '所属会话 id',
   sender_id       BIGINT UNSIGNED NOT NULL COMMENT '发送者 id',
-  content         VARCHAR(1000)   NOT NULL COMMENT '消息正文',
+  content         VARCHAR(1000)   NOT NULL DEFAULT '' COMMENT '消息正文（纯文本必填，媒体可选）',
+  msg_type        VARCHAR(16)     NOT NULL DEFAULT 'text' COMMENT 'text|image|sticker|track',
+  media_url       VARCHAR(255)        NULL COMMENT '图片或表情路径',
+  track_id        BIGINT UNSIGNED     NULL COMMENT '分享的作品 id',
   is_read         TINYINT(1)      NOT NULL DEFAULT 0 COMMENT '0未读 1已读',
   created_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),

@@ -18,7 +18,10 @@ public class Track {
     private Integer likesCount;
     private Integer commentsCount;
     private String cover;
+    private String audioPath;
+    private String audioName;
     private String blurb;
+    private String lyrics;
     /** MySQL JSON 列，直接按字符串读写 */
     private String specJson;
     private LocalDateTime releasedAt;

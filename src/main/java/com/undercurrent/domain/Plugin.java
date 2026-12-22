@@ -24,6 +24,7 @@ public class Plugin {
     private Integer knobs;
     private String tagline;
     private String cover;
+    private String covers;
     private String filePath;
     private String fileName;
     private String description;

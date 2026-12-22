@@ -68,7 +68,11 @@ public class PluginService {
         p.setHue(req.getHue() == null ? 0 : Math.max(0, Math.min(360, req.getHue())));
         p.setKnobs(req.getKnobs() == null ? 0 : Math.max(0, Math.min(8, req.getKnobs())));
         p.setTagline(trimToNull(req.getTagline()));
-        p.setCover(trimToNull(req.getCover()));
+        List<String> covers = req.getCovers() == null ? List.of()
+                : req.getCovers().stream().filter(s -> s != null && !s.isBlank()).map(String::trim).distinct().limit(9).toList();
+        String firstCover = !covers.isEmpty() ? covers.get(0) : trimToNull(req.getCover());
+        p.setCover(firstCover);
+        p.setCovers(!covers.isEmpty() ? String.join(",", covers) : firstCover);
         p.setFilePath(trimToNull(req.getFilePath()));
         p.setFileName(trimToNull(req.getFileName()));
         p.setDescription(trimToNull(req.getDescription()));

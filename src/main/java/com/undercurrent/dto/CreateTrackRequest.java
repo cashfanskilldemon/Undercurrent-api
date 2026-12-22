@@ -8,7 +8,7 @@ import lombok.Data;
 
 import java.util.List;
 
-/** 上传作品请求（试听模拟：只存元数据，不接收音频文件） */
+/** 上传作品请求（支持音频文件与封面上传） */
 @Data
 public class CreateTrackRequest {
 
@@ -25,11 +25,27 @@ public class CreateTrackRequest {
 
     private String musicalKey;
 
+    @Min(value = 0)
+    @Max(value = 36000)
+    private Integer durationSec;
+
     @Size(max = 500, message = "简介最多 500 字")
     private String blurb;
 
-    /** 封面文件名，对应前端 /img/xxx */
+    @Size(max = 10000, message = "歌词最多 10000 字")
+    private String lyrics;
+
+    /** 封面文件名或 /track-covers/xxx */
+    @Size(max = 200)
     private String cover;
+
+    /** 音频文件路径 /track-audio/xxx */
+    @Size(max = 200)
+    private String audioPath;
+
+    /** 原始音频文件名 */
+    @Size(max = 120)
+    private String audioName;
 
     private List<String> tags;
 }

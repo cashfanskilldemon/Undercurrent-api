@@ -19,11 +19,21 @@
     </resultMap>
 
     <!-- 表情包 -->
-    <insert id="insertSticker" useGeneratedKeys="true" keyProperty="id">
+    <insert id="insertSticker">
         INSERT INTO sticker (uploader_id, name, image) VALUES (#{uploaderId}, #{name}, #{image})
     </insert>
     <select id="selectStickers" resultMap="StickerMap">
         SELECT id, uploader_id, name, image, created_at FROM sticker ORDER BY id DESC LIMIT #{limit}
+    </select>
+    <select id="selectMyStickers" resultMap="StickerMap">
+        SELECT id, uploader_id, name, image, created_at FROM sticker
+        WHERE uploader_id = #{userId}
+        ORDER BY id DESC LIMIT #{limit}
+    </select>
+    <select id="findStickerByUserAndImage" resultMap="StickerMap">
+        SELECT id, uploader_id, name, image, created_at FROM sticker
+        WHERE uploader_id = #{userId} AND image = #{image}
+        LIMIT 1
     </select>
     <select id="selectSticker" resultMap="StickerMap">
         SELECT id, uploader_id, name, image, created_at FROM sticker WHERE id = #{id}

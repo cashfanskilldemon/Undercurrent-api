@@ -1,6 +1,7 @@
 package com.undercurrent.mapper;
 
 import com.undercurrent.domain.Track;
+import com.undercurrent.vo.TrackCommentVO;
 import com.undercurrent.vo.TrackVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -38,4 +39,19 @@ public interface TrackMapper {
     int insert(Track track);
 
     int insertTags(@Param("trackId") Long trackId, @Param("tags") List<String> tags);
+
+    List<TrackCommentVO> selectComments(@Param("trackId") Long trackId);
+
+    int insertComment(@Param("trackId") Long trackId,
+                      @Param("userId") Long userId,
+                      @Param("atSec") Integer atSec,
+                      @Param("body") String body);
+
+    int addCommentsCount(@Param("id") Long id, @Param("delta") int delta);
+
+    int deleteComment(@Param("id") Long id, @Param("userId") Long userId);
+
+    Long selectLatestCommentId(@Param("trackId") Long trackId, @Param("userId") Long userId);
+
+    TrackCommentVO selectCommentById(@Param("id") Long id);
 }

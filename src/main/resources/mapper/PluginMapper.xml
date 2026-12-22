@@ -16,6 +16,8 @@
         <result property="knobs" column="knobs"/>
         <result property="tagline" column="tagline"/>
         <result property="cover" column="cover"/>
+        <result property="covers" column="covers"
+                typeHandler="com.undercurrent.common.CsvListTypeHandler"/>
         <result property="filePath" column="file_path"/>
         <result property="fileName" column="file_name"/>
         <result property="description" column="description"/>
@@ -38,7 +40,7 @@
     <sql id="baseColumns">
         p.id, p.name, p.price, p.rating, p.reviews_count, p.downloads,
         p.formats, p.os, p.version, p.file_size, p.hue, p.knobs,
-        p.tagline, p.cover, p.file_path, p.file_name, p.description, p.updated_at,
+        p.tagline, p.cover, p.covers, p.file_path, p.file_name, p.description, p.updated_at,
         c.name AS category_name,
         a.id AS maker_id, a.nickname AS maker_name, a.handle AS maker_handle,
         a.avatar_hue AS maker_hue, a.avatar AS maker_avatar, a.verified AS maker_verified
@@ -83,9 +85,9 @@
             useGeneratedKeys="true" keyProperty="id">
         INSERT INTO plugin (maker_id, name, category_id, price, rating, reviews_count,
                             downloads, formats, os, version, file_size, hue, knobs,
-                            tagline, cover, file_path, file_name, description, updated_at)
+                            tagline, cover, covers, file_path, file_name, description, updated_at)
         VALUES (#{makerId}, #{name}, #{categoryId}, #{price}, 0.0, 0,
                 0, #{formats}, #{os}, #{version}, #{fileSize}, #{hue}, #{knobs},
-                #{tagline}, #{cover}, #{filePath}, #{fileName}, #{description}, NOW())
+                #{tagline}, #{cover}, #{covers}, #{filePath}, #{fileName}, #{description}, NOW())
     </insert>
 </mapper>

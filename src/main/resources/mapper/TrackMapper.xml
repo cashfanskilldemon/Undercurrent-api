@@ -13,7 +13,10 @@
         <result property="likes" column="likes_count"/>
         <result property="comments" column="comments_count"/>
         <result property="cover" column="cover"/>
+        <result property="audioPath" column="audio_path"/>
+        <result property="audioName" column="audio_name"/>
         <result property="blurb" column="blurb"/>
+        <result property="lyrics" column="lyrics"/>
         <result property="spec" column="spec_json"/>
         <result property="releasedAt" column="released_at"/>
         <result property="genre" column="genre_name"/>
@@ -35,7 +38,7 @@
 
     <sql id="baseColumns">
         t.id, t.title, t.bpm, t.musical_key, t.duration_sec, t.plays,
-        t.likes_count, t.comments_count, t.cover, t.blurb, t.spec_json, t.released_at,
+        t.likes_count, t.comments_count, t.cover, t.audio_path, t.audio_name, t.blurb, t.lyrics, t.spec_json, t.released_at,
         g.name AS genre_name,
         a.id AS artist_id, a.nickname AS artist_name, a.handle AS artist_handle,
         a.avatar_hue AS artist_hue, a.avatar AS artist_avatar, a.city AS artist_city, a.role AS artist_role,
@@ -110,9 +113,9 @@
     <insert id="insert" parameterType="com.undercurrent.domain.Track"
             useGeneratedKeys="true" keyProperty="id">
         INSERT INTO track (artist_id, title, genre_id, bpm, musical_key, duration_sec,
-                           cover, blurb, released_at)
+                           cover, audio_path, audio_name, blurb, lyrics, released_at)
         VALUES (#{artistId}, #{title}, #{genreId}, #{bpm}, #{musicalKey}, #{durationSec},
-                #{cover}, #{blurb}, #{releasedAt})
+                #{cover}, #{audioPath}, #{audioName}, #{blurb}, #{lyrics}, #{releasedAt})
     </insert>
 
     <insert id="insertTags">
@@ -121,4 +124,59 @@
             (#{trackId}, #{tag})
         </foreach>
     </insert>
+
+    <resultMap id="TrackCommentVOMap" type="com.undercurrent.vo.TrackCommentVO">
+        <id property="id" column="id"/>
+        <result property="trackId" column="track_id"/>
+        <result property="atSec" column="at_sec"/>
+        <result property="body" column="body"/>
+        <result property="createdAt" column="created_at"/>
+        <association property="user" javaType="com.undercurrent.vo.UserVO">
+            <id property="id" column="user_id"/>
+            <result property="name" column="user_name"/>
+            <result property="handle" column="user_handle"/>
+            <result property="hue" column="user_hue"/>
+            <result property="avatar" column="user_avatar"/>
+            <result property="verified" column="user_verified"/>
+        </association>
+    </resultMap>
+
+    <select id="selectComments" resultMap="TrackCommentVOMap">
+        SELECT c.id, c.track_id, c.at_sec, c.body, c.created_at,
+               u.id AS user_id, u.nickname AS user_name, u.handle AS user_handle,
+               u.avatar_hue AS user_hue, u.avatar AS user_avatar, u.verified AS user_verified
+        FROM track_comment c
+        JOIN app_user u ON u.id = c.user_id
+        WHERE c.track_id = #{trackId}
+        ORDER BY c.created_at DESC, c.id DESC
+        LIMIT 200
+    </select>
+
+    <select id="selectCommentById" resultMap="TrackCommentVOMap">
+        SELECT c.id, c.track_id, c.at_sec, c.body, c.created_at,
+               u.id AS user_id, u.nickname AS user_name, u.handle AS user_handle,
+               u.avatar_hue AS user_hue, u.avatar AS user_avatar, u.verified AS user_verified
+        FROM track_comment c
+        JOIN app_user u ON u.id = c.user_id
+        WHERE c.id = #{id}
+    </select>
+
+    <select id="selectLatestCommentId" resultType="long">
+        SELECT id FROM track_comment
+        WHERE track_id = #{trackId} AND user_id = #{userId}
+        ORDER BY id DESC LIMIT 1
+    </select>
+
+    <insert id="insertComment">
+        INSERT INTO track_comment (track_id, user_id, at_sec, body)
+        VALUES (#{trackId}, #{userId}, #{atSec}, #{body})
+    </insert>
+
+    <update id="addCommentsCount">
+        UPDATE track SET comments_count = GREATEST(0, comments_count + #{delta}) WHERE id = #{id}
+    </update>
+
+    <delete id="deleteComment">
+        DELETE FROM track_comment WHERE id = #{id} AND user_id = #{userId}
+    </delete>
 </mapper>

@@ -20,7 +20,10 @@ public class TrackVO {
     private Integer likes;
     private Integer comments;
     private String cover;
+    private String audioPath;
+    private String audioName;
     private String blurb;
+    private String lyrics;
     private List<String> tags;
     /** 鼓机序列 / bass / chord，原样透传 JSON */
     @JsonRawValue

@@ -3,9 +3,11 @@ package com.undercurrent.service;
 import com.undercurrent.common.BusinessException;
 import com.undercurrent.common.PageResult;
 import com.undercurrent.domain.Track;
+import com.undercurrent.dto.CreateTrackCommentRequest;
 import com.undercurrent.dto.CreateTrackRequest;
 import com.undercurrent.mapper.MetaMapper;
 import com.undercurrent.mapper.TrackMapper;
+import com.undercurrent.vo.TrackCommentVO;
 import com.undercurrent.vo.TrackVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -45,7 +47,7 @@ public class TrackService {
         return vo;
     }
 
-    /** 上传作品（试听模拟：只存元数据，released_at=NOW，无音频文件） */
+    /** 上传作品：支持真实音频路径与真实时长 */
     @Transactional
     public TrackVO create(CreateTrackRequest req, Long artistId) {
         if (artistId == null) {
@@ -58,13 +60,16 @@ public class TrackService {
         }
         Track t = new Track();
         t.setArtistId(artistId);
-        t.setTitle(req.getTitle());
+        t.setTitle(req.getTitle().trim());
         t.setGenreId(genreId);
         t.setBpm(req.getBpm() == null ? 90 : req.getBpm());
         t.setMusicalKey(req.getMusicalKey());
-        t.setDurationSec(180);
-        t.setCover(req.getCover());
-        t.setBlurb(req.getBlurb());
+        t.setDurationSec(req.getDurationSec() != null && req.getDurationSec() > 0 ? req.getDurationSec() : 180);
+        t.setCover(trimToNull(req.getCover()));
+        t.setAudioPath(trimToNull(req.getAudioPath()));
+        t.setAudioName(trimToNull(req.getAudioName()));
+        t.setBlurb(trimToNull(req.getBlurb()));
+        t.setLyrics(trimToNull(req.getLyrics()));
         t.setReleasedAt(java.time.LocalDateTime.now());
         trackMapper.insert(t);
 
@@ -72,6 +77,12 @@ public class TrackService {
             trackMapper.insertTags(t.getId(), req.getTags());
         }
         return detail(t.getId(), artistId);
+    }
+
+    private static String trimToNull(String s) {
+        if (s == null) return null;
+        String t = s.trim();
+        return t.isEmpty() ? null : t;
     }
 
     /** 播放计数 +1，返回最新播放量 */
@@ -107,5 +118,37 @@ public class TrackService {
         r.put("liked", !liked);
         r.put("likes", trackMapper.selectLikesCount(trackId));
         return r;
+    }
+
+    public List<TrackCommentVO> comments(Long trackId) {
+        if (trackMapper.selectLikesCount(trackId) == null) {
+            throw BusinessException.notFound("作品");
+        }
+        return trackMapper.selectComments(trackId);
+    }
+
+    @Transactional
+    public TrackCommentVO addComment(Long trackId, Long userId, CreateTrackCommentRequest req) {
+        if (userId == null) {
+            throw new BusinessException(401, "请先登录");
+        }
+        if (trackMapper.selectLikesCount(trackId) == null) {
+            throw BusinessException.notFound("作品");
+        }
+        trackMapper.insertComment(trackId, userId, req.getAtSec(), req.getBody().trim());
+        trackMapper.addCommentsCount(trackId, 1);
+        Long cid = trackMapper.selectLatestCommentId(trackId, userId);
+        return trackMapper.selectCommentById(cid);
+    }
+
+    @Transactional
+    public void deleteComment(Long trackId, Long commentId, Long userId) {
+        if (userId == null) {
+            throw new BusinessException(401, "请先登录");
+        }
+        int deleted = trackMapper.deleteComment(commentId, userId);
+        if (deleted > 0) {
+            trackMapper.addCommentsCount(trackId, -1);
+        }
     }
 }

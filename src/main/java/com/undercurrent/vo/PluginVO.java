@@ -26,6 +26,8 @@ public class PluginVO {
     private String tagline;
     /** 封面图路径 /plugin-covers/xxx.jpg */
     private String cover;
+    /** 多张预览图路径列表（首图与 cover 一致） */
+    private List<String> covers;
     /** 插件包/安装包路径 /plugin-files/xxx.zip */
     private String filePath;
     /** 下载时展示的原始文件名 */

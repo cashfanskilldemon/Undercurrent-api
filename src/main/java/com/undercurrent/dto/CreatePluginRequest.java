@@ -32,6 +32,10 @@ public class CreatePluginRequest {
     @Size(max = 160)
     private String cover;
 
+    /** 多张预览图路径列表（第一张作为封面） */
+    @Size(max = 9, message = "图片最多 9 张")
+    private List<String> covers;
+
     /** 插件包/安装包路径，由 POST /api/plugins/upload-file 返回 */
     @Size(max = 200)
     private String filePath;

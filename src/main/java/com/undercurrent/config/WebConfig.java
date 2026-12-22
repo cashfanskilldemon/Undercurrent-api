@@ -32,6 +32,10 @@ public class WebConfig implements WebMvcConfigurer {
                 .addResourceLocations("file:" + dir + "plugin-covers/");
         registry.addResourceHandler("/plugin-files/**")
                 .addResourceLocations("file:" + dir + "plugin-files/");
+        registry.addResourceHandler("/track-covers/**")
+                .addResourceLocations("file:" + dir + "track-covers/");
+        registry.addResourceHandler("/track-audio/**")
+                .addResourceLocations("file:" + dir + "track-audio/");
     }
 
     @Override
@@ -41,6 +45,12 @@ public class WebConfig implements WebMvcConfigurer {
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
                 .allowedHeaders("*")
                 .allowCredentials(true)
+                .maxAge(3600);
+        // 允许前端 Web Audio fetch 音频做真实波形峰值提取（否则仅 <audio> 可播，fetch 被 CORS 拦）
+        registry.addMapping("/track-audio/**")
+                .allowedOriginPatterns("http://localhost:*", "http://127.0.0.1:*")
+                .allowedMethods("GET", "HEAD", "OPTIONS")
+                .allowedHeaders("*")
                 .maxAge(3600);
     }
 }

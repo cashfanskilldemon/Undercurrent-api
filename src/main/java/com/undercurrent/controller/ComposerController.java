@@ -40,10 +40,21 @@ public class ComposerController {
         return ApiResponse.ok(composerService.uploadSticker(req, userId));
     }
 
-    /** 公共表情库列表 */
+    /** 收藏别人发的表情包到自己的表情库 */
+    @PostMapping("/stickers/save")
+    public ApiResponse<Sticker> saveSticker(
+            @RequestBody Map<String, String> req,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        return ApiResponse.ok(composerService.saveSticker(userId, req.get("image"), req.get("name")));
+    }
+
+    /** 表情库列表（mine=true 仅返回我的上传与收藏） */
     @GetMapping("/stickers")
-    public ApiResponse<List<Sticker>> stickers(@RequestParam(defaultValue = "100") int limit) {
-        return ApiResponse.ok(composerService.listStickers(limit));
+    public ApiResponse<List<Sticker>> stickers(
+            @RequestParam(defaultValue = "100") int limit,
+            @RequestParam(defaultValue = "false") boolean mine,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        return ApiResponse.ok(composerService.listStickers(limit, mine, userId));
     }
 
     /** 投票详情 */
