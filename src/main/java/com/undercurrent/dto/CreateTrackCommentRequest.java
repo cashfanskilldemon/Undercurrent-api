@@ -16,4 +16,7 @@ public class CreateTrackCommentRequest {
     /** 可选时间轴秒数 */
     @Min(value = 0, message = "时间点不能为负")
     private Integer atSec;
+
+    /** 可选父评论 id（楼中楼回复） */
+    private Long parentId;
 }

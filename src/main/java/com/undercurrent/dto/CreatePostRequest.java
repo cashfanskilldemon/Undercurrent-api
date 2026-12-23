@@ -41,7 +41,7 @@ public class CreatePostRequest {
     /** 发帖地点 */
     private String place;
 
-    /** 可见范围：public 公开 / private 私密 / blocked 屏蔽，默认 public */
+    /** 可见范围：public 公开 / followers 粉丝 / mutual 互关 / private 私密 / blocked 屏蔽，默认 public */
     private String visibility;
 
     /** 合作者用户 id */

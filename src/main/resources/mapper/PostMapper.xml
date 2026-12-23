@@ -99,6 +99,23 @@
         LEFT JOIN app_user qa ON qa.id = qp.author_id
     </sql>
 
+    <sql id="visibilityWhere">
+        AND (
+            t.visibility = 'public'
+            OR (#{viewerId} IS NOT NULL AND t.author_id = #{viewerId})
+            OR (#{viewerId} IS NOT NULL
+                AND t.visibility = 'followers'
+                AND EXISTS(SELECT 1 FROM user_follow uf_v
+                           WHERE uf_v.follower_id = #{viewerId} AND uf_v.followee_id = t.author_id))
+            OR (#{viewerId} IS NOT NULL
+                AND t.visibility = 'mutual'
+                AND EXISTS(SELECT 1 FROM user_follow uf_v1
+                           WHERE uf_v1.follower_id = #{viewerId} AND uf_v1.followee_id = t.author_id)
+                AND EXISTS(SELECT 1 FROM user_follow uf_v2
+                           WHERE uf_v2.follower_id = t.author_id AND uf_v2.followee_id = #{viewerId}))
+        )
+    </sql>
+
     <sql id="listWhere">
         <where>
             <if test="channelId != null">AND t.channel_id = #{channelId}</if>
@@ -109,14 +126,30 @@
                 AND EXISTS(SELECT 1 FROM post_tag tt2 WHERE tt2.post_id = t.id AND tt2.tag = #{tag})
             </if>
             <if test="authorId != null">AND t.author_id = #{authorId}</if>
-            <if test="following != null and following and viewerId != null">
-                AND (t.author_id = #{viewerId}
-                     OR EXISTS(SELECT 1 FROM user_follow uf
-                               WHERE uf.follower_id = #{viewerId} AND uf.followee_id = t.author_id))
+            <if test="following != null and following">
+                <choose>
+                    <when test="viewerId != null">
+                        AND (t.author_id = #{viewerId}
+                             OR EXISTS(SELECT 1 FROM user_follow uf
+                                       WHERE uf.follower_id = #{viewerId} AND uf.followee_id = t.author_id))
+                    </when>
+                    <otherwise>
+                        AND 1 = 0
+                    </otherwise>
+                </choose>
             </if>
             AND (t.scheduled_at IS NULL
                  OR t.scheduled_at &lt;= NOW()
                  OR (#{viewerId} IS NOT NULL AND t.author_id = #{viewerId}))
+            <include refid="visibilityWhere"/>
+            AND (#{viewerId} IS NULL
+                 OR t.author_id = #{viewerId}
+                 OR CONCAT(',', COALESCE(t.hidden_from, ''), ',') NOT LIKE CONCAT('%,', #{viewerId}, ',%'))
+            <if test="viewerId != null">
+                AND NOT EXISTS(SELECT 1 FROM user_block ub
+                               WHERE (ub.blocker_id = #{viewerId} AND ub.blocked_id = t.author_id)
+                                  OR (ub.blocker_id = t.author_id AND ub.blocked_id = #{viewerId}))
+            </if>
         </where>
     </sql>
 
@@ -138,6 +171,18 @@
         SELECT <include refid="baseColumns"/>
         <include refid="baseFrom"/>
         WHERE t.id = #{id}
+          AND (t.scheduled_at IS NULL
+               OR t.scheduled_at &lt;= NOW()
+               OR (#{viewerId} IS NOT NULL AND t.author_id = #{viewerId}))
+          <include refid="visibilityWhere"/>
+          AND (#{viewerId} IS NULL
+               OR t.author_id = #{viewerId}
+               OR CONCAT(',', COALESCE(t.hidden_from, ''), ',') NOT LIKE CONCAT('%,', #{viewerId}, ',%'))
+          <if test="viewerId != null">
+              AND NOT EXISTS(SELECT 1 FROM user_block ub
+                             WHERE (ub.blocker_id = #{viewerId} AND ub.blocked_id = t.author_id)
+                                OR (ub.blocker_id = t.author_id AND ub.blocked_id = #{viewerId}))
+          </if>
     </select>
 
     <resultMap id="ReplyVOMap" type="com.undercurrent.vo.ReplyVO">
@@ -168,6 +213,11 @@
         FROM post_reply r
         JOIN app_user a ON a.id = r.author_id
         WHERE r.post_id = #{postId}
+        <if test="viewerId != null">
+          AND NOT EXISTS(SELECT 1 FROM user_block ub
+                         WHERE (ub.blocker_id = #{viewerId} AND ub.blocked_id = r.author_id)
+                            OR (ub.blocker_id = r.author_id AND ub.blocked_id = #{viewerId}))
+        </if>
         ORDER BY r.created_at ASC
     </select>
 
@@ -183,8 +233,14 @@
     </select>
 
     <select id="selectReplyMeta" resultType="com.undercurrent.domain.Post">
-        SELECT id, author_id, body, comments_disabled, reply_scope, scheduled_at
+        SELECT id, author_id, body, visibility, hidden_from, comments_disabled, reply_scope, scheduled_at
         FROM post
+        WHERE id = #{id}
+    </select>
+
+    <select id="selectReplyByIdRaw" resultType="com.undercurrent.domain.PostReply">
+        SELECT id, post_id, author_id, parent_id, body, likes_count, created_at
+        FROM post_reply
         WHERE id = #{id}
     </select>
 
@@ -193,6 +249,30 @@
         INSERT INTO post_reply (post_id, author_id, parent_id, body)
         VALUES (#{postId}, #{authorId}, #{parentId}, #{body})
     </insert>
+
+    <delete id="deleteReply">
+        DELETE FROM post_reply WHERE id = #{id} AND post_id = #{postId} AND author_id = #{userId}
+    </delete>
+
+    <update id="addReplyLikeCount">
+        UPDATE post_reply SET likes_count = GREATEST(0, likes_count + #{delta}) WHERE id = #{id}
+    </update>
+
+    <insert id="insertReplyLike">
+        INSERT IGNORE INTO reply_like (user_id, reply_id) VALUES (#{userId}, #{replyId})
+    </insert>
+
+    <delete id="deleteReplyLike">
+        DELETE FROM reply_like WHERE user_id = #{userId} AND reply_id = #{replyId}
+    </delete>
+
+    <select id="existsReplyLike" resultType="int">
+        SELECT COUNT(*) FROM reply_like WHERE user_id = #{userId} AND reply_id = #{replyId}
+    </select>
+
+    <select id="selectReplyLikesCount" resultType="int">
+        SELECT likes_count FROM post_reply WHERE id = #{id}
+    </select>
 
     <insert id="insert" parameterType="com.undercurrent.domain.Post"
             useGeneratedKeys="true" keyProperty="id">
@@ -211,12 +291,73 @@
         </foreach>
     </insert>
 
+    <update id="updatePost" parameterType="com.undercurrent.domain.Post">
+        UPDATE post
+        SET body = #{body},
+            channel_id = #{channelId},
+            place = #{place},
+            visibility = #{visibility},
+            reply_scope = #{replyScope},
+            comments_disabled = #{commentsDisabled},
+            hide_counts = #{hideCounts},
+            updated_at = NOW()
+        WHERE id = #{id} AND author_id = #{authorId}
+    </update>
+
+    <delete id="deleteTags">
+        DELETE FROM post_tag WHERE post_id = #{postId}
+    </delete>
+
+    <delete id="deleteReplyLikesByPost">
+        DELETE FROM reply_like WHERE reply_id IN (SELECT id FROM post_reply WHERE post_id = #{postId})
+    </delete>
+
+    <delete id="deleteRepliesByPost">
+        DELETE FROM post_reply WHERE post_id = #{postId}
+    </delete>
+
+    <delete id="deleteLikesByPost">
+        DELETE FROM post_like WHERE post_id = #{postId}
+    </delete>
+
+    <delete id="deleteSavesByPost">
+        DELETE FROM post_save WHERE post_id = #{postId}
+    </delete>
+
+    <delete id="deletePollVotesByPost">
+        DELETE FROM poll_vote WHERE poll_id IN (SELECT id FROM post_poll WHERE post_id = #{postId})
+    </delete>
+
+    <delete id="deletePollOptionsByPost">
+        DELETE FROM poll_option WHERE poll_id IN (SELECT id FROM post_poll WHERE post_id = #{postId})
+    </delete>
+
+    <delete id="deletePollByPost">
+        DELETE FROM post_poll WHERE post_id = #{postId}
+    </delete>
+
+    <update id="clearDmPostRef">
+        UPDATE direct_message SET post_id = NULL WHERE post_id = #{postId}
+    </update>
+
+    <update id="clearQuotedPostRef">
+        UPDATE post SET quoted_post_id = NULL WHERE quoted_post_id = #{postId}
+    </update>
+
+    <delete id="deletePost">
+        DELETE FROM post WHERE id = #{id} AND author_id = #{authorId}
+    </delete>
+
     <update id="addLikeCount">
         UPDATE post SET likes_count = GREATEST(0, likes_count + #{delta}) WHERE id = #{id}
     </update>
 
     <update id="addReplyCount">
         UPDATE post SET replies_count = GREATEST(0, replies_count + #{delta}) WHERE id = #{id}
+    </update>
+
+    <update id="addRepostCount">
+        UPDATE post SET reposts_count = GREATEST(0, reposts_count + #{delta}) WHERE id = #{id}
     </update>
 
     <insert id="insertLike">
@@ -263,6 +404,15 @@
                     AND t.author_id = #{viewerId}
                 </otherwise>
             </choose>
+            AND (t.scheduled_at IS NULL
+                 OR t.scheduled_at &lt;= NOW()
+                 OR t.author_id = #{viewerId})
+            <include refid="visibilityWhere"/>
+            AND (t.author_id = #{viewerId}
+                 OR CONCAT(',', COALESCE(t.hidden_from, ''), ',') NOT LIKE CONCAT('%,', #{viewerId}, ',%'))
+            AND NOT EXISTS(SELECT 1 FROM user_block ub
+                           WHERE (ub.blocker_id = #{viewerId} AND ub.blocked_id = t.author_id)
+                              OR (ub.blocker_id = t.author_id AND ub.blocked_id = #{viewerId}))
         </where>
         ORDER BY t.created_at DESC
         LIMIT #{limit}

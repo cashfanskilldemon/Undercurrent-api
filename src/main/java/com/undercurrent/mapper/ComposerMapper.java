@@ -28,5 +28,8 @@ public interface ComposerMapper {
     List<PollOption> selectPollOptions(@Param("pollId") Long pollId);
     int insertVote(@Param("pollId") Long pollId, @Param("optionId") Long optionId, @Param("userId") Long userId);
     int existsVote(@Param("pollId") Long pollId, @Param("userId") Long userId);
+
+    /** 投票是否已截止 */
+    int isPollExpired(@Param("pollId") Long pollId);
     Map<String, Object> selectPollMeta(@Param("pollId") Long pollId);
 }

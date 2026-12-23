@@ -146,4 +146,48 @@ public class UserController {
             @RequestHeader(value = "X-User-Id", required = false) Long userId) {
         return ApiResponse.ok(userService.toggleFollow(id, userId));
     }
+
+    /** 黑名单列表 */
+    @GetMapping("/blocks")
+    public ApiResponse<List<UserProfileVO>> blocks(
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        return ApiResponse.ok(userService.listBlocked(userId));
+    }
+
+    @PostMapping("/{id}/block")
+    public ApiResponse<Map<String, Object>> block(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        return ApiResponse.ok(userService.blockUser(id, userId));
+    }
+
+    @DeleteMapping("/{id}/block")
+    public ApiResponse<Map<String, Object>> unblock(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        return ApiResponse.ok(userService.unblockUser(id, userId));
+    }
+
+    /** 通知偏好 */
+    @GetMapping("/me/preferences")
+    public ApiResponse<Map<String, Boolean>> getPreferences(
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        return ApiResponse.ok(userService.getNotifyPrefs(userId));
+    }
+
+    @PutMapping("/me/preferences")
+    public ApiResponse<Map<String, Boolean>> updatePreferences(
+            @RequestBody Map<String, Boolean> body,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        return ApiResponse.ok(userService.updateNotifyPrefs(userId, body));
+    }
+
+    /** 注销账号（需校验当前密码） */
+    @DeleteMapping("/me")
+    public ApiResponse<Map<String, Object>> deactivate(
+            @RequestBody Map<String, String> body,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        userService.deactivateAccount(userId, body == null ? null : body.get("password"));
+        return ApiResponse.ok(Map.of("ok", true));
+    }
 }

@@ -85,10 +85,19 @@ public class PostService {
         return postMapper.selectCandidates(viewerId, t, Math.min(100, Math.max(1, limit)));
     }
 
-    public PostVO detail(Long id, Long viewerId) {        PostVO vo = postMapper.selectDetail(id, viewerId);
+    public PostVO detail(Long id, Long viewerId) {
+        PostVO vo = postMapper.selectDetail(id, viewerId);
         if (vo == null) {
             throw BusinessException.notFound("帖子");
         }
+        vo.setReplyBlockedReason(resolveInteractionBlockReason(
+                vo.getAuthor() == null ? null : vo.getAuthor().getId(),
+                vo.getCommentsDisabled(),
+                vo.getReplyScope(),
+                vo.getBody(),
+                viewerId,
+                "回复"
+        ));
         vo.setReplies(postMapper.selectReplies(id, viewerId));
         return vo;
     }
@@ -131,25 +140,38 @@ public class PostService {
         if (req.getQuotedPostId() != null) {
             Post quoted = postMapper.selectReplyMeta(req.getQuotedPostId());
             if (quoted != null) {
+                if (!canView(quoted, authorId)) {
+                    throw BusinessException.notFound("引用的帖子");
+                }
                 checkInteractionScope(quoted, authorId, "引用");
             }
         }
         t.setQuotedPostId(req.getQuotedPostId());
         t.setMusicTrackId(req.getMusicTrackId());
         t.setPlace(req.getPlace() == null || req.getPlace().isBlank() ? null : req.getPlace().trim());
-        // 发布设置：可见范围只接受三个枚举值，其余落 public；谁能回复和引用落 anyone
+        // 发布设置：可见范围支持 public / followers / mutual / private / blocked；回复权限受可见范围约束
         String vis = req.getVisibility();
-        t.setVisibility("private".equals(vis) || "blocked".equals(vis) ? vis : "public");
+        String visibility = ("followers".equals(vis) || "mutual".equals(vis)
+                || "private".equals(vis) || "blocked".equals(vis)) ? vis : "public";
+        t.setVisibility(visibility);
         String scope = req.getReplyScope();
-        t.setReplyScope("followers".equals(scope) || "following".equals(scope) || "mentioned".equals(scope)
-                ? scope : "anyone");
+        String replyScope = "followers".equals(scope) || "mutual".equals(scope) ? scope : "anyone";
+        if ("private".equals(visibility) || "blocked".equals(visibility)) {
+            replyScope = "anyone";
+        } else if ("followers".equals(visibility) && "anyone".equals(replyScope)) {
+            replyScope = "followers";
+        } else if ("mutual".equals(visibility) && !"mutual".equals(replyScope)) {
+            replyScope = "mutual";
+        }
+        t.setReplyScope(replyScope);
         t.setCollaborators(req.getCollaborators() == null || req.getCollaborators().isEmpty()
                 ? null : String.join(",", req.getCollaborators().stream().map(String::valueOf).toList()));
         t.setHiddenFrom(req.getHiddenFrom() == null || req.getHiddenFrom().isEmpty()
                 ? null : String.join(",", req.getHiddenFrom().stream().map(String::valueOf).toList()));
         t.setAiLabel(Boolean.TRUE.equals(req.getAiLabel()));
         t.setHideCounts(Boolean.TRUE.equals(req.getHideCounts()));
-        t.setCommentsDisabled(Boolean.TRUE.equals(req.getCommentsDisabled()));
+        t.setCommentsDisabled(!("private".equals(visibility) || "blocked".equals(visibility))
+                && Boolean.TRUE.equals(req.getCommentsDisabled()));
         t.setShareThreads(req.getShareThreads() == null || req.getShareThreads());
         t.setAutoThreads(Boolean.TRUE.equals(req.getAutoThreads()));
         t.setScheduledAt(parseSchedule(req.getScheduledAt()));
@@ -193,6 +215,13 @@ public class PostService {
         if (postMapper.selectLikesCount(postId) == null) {
             throw BusinessException.notFound("帖子");
         }
+        Post target = postMapper.selectReplyMeta(postId);
+        if (target == null || !canView(target, userId)) {
+            throw BusinessException.notFound("帖子");
+        }
+        if (userMapper.existsBlockEither(userId, target.getAuthorId()) > 0) {
+            throw new BusinessException(403, "由于拉黑关系，无法互动");
+        }
         boolean liked = postMapper.existsLike(userId, postId) > 0;
         if (liked) {
             postMapper.deleteLike(userId, postId);
@@ -200,6 +229,11 @@ public class PostService {
         } else {
             postMapper.insertLike(userId, postId);
             postMapper.addLikeCount(postId, 1);
+            if (!target.getAuthorId().equals(userId)) {
+                String preview = target.getBody() == null ? "赞了你的帖子"
+                        : "赞了你的帖子「" + (target.getBody().length() > 24 ? target.getBody().substring(0, 24) + "…" : target.getBody()) + "」";
+                notificationMapper.insert(target.getAuthorId(), userId, "like", preview, "/post/" + postId);
+            }
         }
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("liked", !liked);
@@ -207,34 +241,90 @@ public class PostService {
         return r;
     }
 
-    /** 校验「谁能回复和引用」权限，作者本人不受限制 */
-    private void checkInteractionScope(Post target, Long actorId, String actionLabel) {
-        if (target.getAuthorId().equals(actorId)) return;
-        String scope = target.getReplyScope();
-        if (scope == null || "anyone".equals(scope)) return;
-        if ("followers".equals(scope)) {
-            if (userMapper.existsFollow(actorId, target.getAuthorId()) == 0) {
-                throw new BusinessException(403, "仅作者的粉丝可" + actionLabel);
-            }
-            return;
+    /** 判断指定用户是否有权查看该帖子（与 PostMapper.xml visibilityWhere 保持一致） */
+    public boolean canView(Post target, Long viewerId) {
+        if (target == null) return false;
+        if (viewerId != null && viewerId.equals(target.getAuthorId())) return true;
+        if (target.getScheduledAt() != null && target.getScheduledAt().isAfter(LocalDateTime.now())) {
+            return false;
         }
-        if ("following".equals(scope)) {
-            if (userMapper.existsFollow(target.getAuthorId(), actorId) == 0) {
-                throw new BusinessException(403, "仅作者关注的主页可" + actionLabel);
+        String hidden = target.getHiddenFrom();
+        if (viewerId != null && hidden != null && !hidden.isBlank()) {
+            if (("," + hidden + ",").contains("," + viewerId + ",")) return false;
+        }
+        String vis = target.getVisibility();
+        if (vis == null || "public".equals(vis)) return true;
+        if (viewerId == null) return false;
+        if ("followers".equals(vis)) {
+            return userMapper.existsFollow(viewerId, target.getAuthorId()) > 0;
+        }
+        if ("mutual".equals(vis)) {
+            return userMapper.existsFollow(viewerId, target.getAuthorId()) > 0
+                    && userMapper.existsFollow(target.getAuthorId(), viewerId) > 0;
+        }
+        return false;
+    }
+
+    /** 校验「谁能回复和引用」与关闭评论状态，禁止则抛 403 */
+    private void checkInteractionScope(Post target, Long actorId, String actionLabel) {
+        String reason = resolveInteractionBlockReason(
+                target.getAuthorId(),
+                target.getCommentsDisabled(),
+                target.getReplyScope(),
+                target.getBody(),
+                actorId,
+                actionLabel
+        );
+        if (reason != null) {
+            throw new BusinessException(403, reason);
+        }
+    }
+
+    /** 返回当前用户无法回复/引用该帖子的原因；返回 null 表示允许 */
+    private String resolveInteractionBlockReason(Long authorId, Boolean commentsDisabled,
+                                                 String scope, String body,
+                                                 Long actorId, String actionLabel) {
+        if (Boolean.TRUE.equals(commentsDisabled)) {
+            return "作者已关闭评论";
+        }
+        if (authorId != null && authorId.equals(actorId)) return null;
+        if (scope == null || "anyone".equals(scope)) return null;
+        if ("followers".equals(scope)) {
+            if (actorId == null || userMapper.existsFollow(actorId, authorId) == 0) {
+                return "仅作者的粉丝可" + actionLabel;
             }
-            return;
+            return null;
+        }
+        if ("mutual".equals(scope)) {
+            if (actorId == null
+                    || userMapper.existsFollow(actorId, authorId) == 0
+                    || userMapper.existsFollow(authorId, actorId) == 0) {
+                return "仅作者的互关好友可" + actionLabel;
+            }
+            return null;
+        }
+        // 兼容历史帖子已写入的 following / mentioned
+        if ("following".equals(scope)) {
+            if (actorId == null || userMapper.existsFollow(authorId, actorId) == 0) {
+                return "仅作者关注的主页可" + actionLabel;
+            }
+            return null;
         }
         if ("mentioned".equals(scope)) {
+            if (actorId == null) {
+                return "仅作者提及的主页可" + actionLabel;
+            }
             UserProfileVO actor = userMapper.selectProfile(actorId, null);
             String handle = actor == null ? null : actor.getHandle();
-            String postBody = target.getBody() == null ? "" : target.getBody();
+            String postBody = body == null ? "" : body;
             boolean mentioned = handle != null && !handle.isBlank() && Pattern.compile(
                     "(?i)(?:^|[^a-z0-9_.])@" + Pattern.quote(handle) + "(?:$|[^a-z0-9_.])"
             ).matcher(postBody).find();
             if (!mentioned) {
-                throw new BusinessException(403, "仅作者提及的主页可" + actionLabel);
+                return "仅作者提及的主页可" + actionLabel;
             }
         }
+        return null;
     }
 
     /** 发表帖子回复：校验允许回复开关与回复权限范围，入库并更新计数 */
@@ -244,13 +334,20 @@ public class PostService {
             throw new BusinessException(401, "请先登录");
         }
         Post target = postMapper.selectReplyMeta(postId);
-        if (target == null) {
+        if (target == null || !canView(target, userId)) {
             throw BusinessException.notFound("帖子");
         }
-        if (Boolean.TRUE.equals(target.getCommentsDisabled())) {
-            throw new BusinessException(403, "作者已关闭评论");
+        if (userMapper.existsBlockEither(userId, target.getAuthorId()) > 0) {
+            throw new BusinessException(403, "由于拉黑关系，无法回复");
         }
         checkInteractionScope(target, userId, "回复");
+
+        if (req.getParentId() != null) {
+            PostReply parent = postMapper.selectReplyByIdRaw(req.getParentId());
+            if (parent == null || !postId.equals(parent.getPostId())) {
+                throw new BusinessException(400, "引用的父回复不存在");
+            }
+        }
 
         PostReply r = new PostReply();
         r.setPostId(postId);
@@ -265,6 +362,138 @@ public class PostService {
             notificationMapper.insert(target.getAuthorId(), userId, "reply", preview, "/post/" + postId);
         }
         return postMapper.selectReplyById(r.getId(), userId);
+    }
+
+    /** 点赞 / 取消点赞回复 */
+    @Transactional
+    public Map<String, Object> toggleReplyLike(Long postId, Long replyId, Long userId) {
+        if (userId == null) {
+            throw new BusinessException(401, "请先登录");
+        }
+        PostReply target = postMapper.selectReplyByIdRaw(replyId);
+        if (target == null || !postId.equals(target.getPostId())) {
+            throw BusinessException.notFound("回复");
+        }
+        if (userMapper.existsBlockEither(userId, target.getAuthorId()) > 0) {
+            throw new BusinessException(403, "由于拉黑关系，无法互动");
+        }
+        boolean liked = postMapper.existsReplyLike(userId, replyId) > 0;
+        if (liked) {
+            postMapper.deleteReplyLike(userId, replyId);
+            postMapper.addReplyLikeCount(replyId, -1);
+        } else {
+            postMapper.insertReplyLike(userId, replyId);
+            postMapper.addReplyLikeCount(replyId, 1);
+            if (!target.getAuthorId().equals(userId)) {
+                String preview = target.getBody() == null ? "赞了你的回复"
+                        : "赞了你的回复「" + (target.getBody().length() > 24 ? target.getBody().substring(0, 24) + "…" : target.getBody()) + "」";
+                notificationMapper.insert(target.getAuthorId(), userId, "like", preview, "/post/" + postId);
+            }
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("liked", !liked);
+        out.put("likes", postMapper.selectReplyLikesCount(replyId));
+        return out;
+    }
+
+    /** 删除自己的回复 */
+    @Transactional
+    public void deleteReply(Long postId, Long replyId, Long userId) {
+        if (userId == null) {
+            throw new BusinessException(401, "请先登录");
+        }
+        int deleted = postMapper.deleteReply(replyId, postId, userId);
+        if (deleted > 0) {
+            postMapper.addReplyCount(postId, -1);
+        }
+    }
+
+    /** 编辑帖子（仅作者） */
+    @Transactional
+    public PostVO update(Long postId, CreatePostRequest req, Long userId) {
+        if (userId == null) {
+            throw new BusinessException(401, "请先登录");
+        }
+        Post existing = postMapper.selectReplyMeta(postId);
+        if (existing == null) {
+            throw BusinessException.notFound("帖子");
+        }
+        if (!userId.equals(existing.getAuthorId())) {
+            throw new BusinessException(403, "只能编辑自己发布的帖子");
+        }
+        if (req.getBody() == null || req.getBody().trim().isEmpty()) {
+            throw new BusinessException(400, "正文不能为空");
+        }
+        Integer channelId = (req.getChannel() != null && !req.getChannel().isBlank())
+                ? resolveChannel(req.getChannel())
+                : null;
+        PostVO cur = postMapper.selectDetail(postId, userId);
+        if (channelId == null) {
+            channelId = resolveChannel(cur != null ? cur.getChannel() : null);
+        }
+        String vis = req.getVisibility() != null ? req.getVisibility() : existing.getVisibility();
+        String visibility = ("followers".equals(vis) || "mutual".equals(vis)
+                || "private".equals(vis) || "blocked".equals(vis)) ? vis : "public";
+        String scope = req.getReplyScope() != null ? req.getReplyScope() : existing.getReplyScope();
+        String replyScope = "followers".equals(scope) || "mutual".equals(scope) ? scope : "anyone";
+        if ("private".equals(visibility) || "blocked".equals(visibility)) {
+            replyScope = "anyone";
+        } else if ("followers".equals(visibility) && "anyone".equals(replyScope)) {
+            replyScope = "followers";
+        } else if ("mutual".equals(visibility) && !"mutual".equals(replyScope)) {
+            replyScope = "mutual";
+        }
+        Post p = new Post();
+        p.setId(postId);
+        p.setAuthorId(userId);
+        p.setChannelId(channelId);
+        p.setBody(req.getBody().trim());
+        p.setPlace(req.getPlace() != null
+                ? (req.getPlace().isBlank() ? null : req.getPlace().trim())
+                : (cur != null ? cur.getPlace() : null));
+        p.setVisibility(visibility);
+        p.setReplyScope(replyScope);
+        p.setCommentsDisabled(!("private".equals(visibility) || "blocked".equals(visibility))
+                && (req.getCommentsDisabled() != null ? req.getCommentsDisabled() : Boolean.TRUE.equals(existing.getCommentsDisabled())));
+        p.setHideCounts(req.getHideCounts() != null
+                ? req.getHideCounts()
+                : (cur != null && Boolean.TRUE.equals(cur.getHideCounts())));
+        postMapper.updatePost(p);
+        if (req.getTags() != null) {
+            postMapper.deleteTags(postId);
+            List<String> cleanTags = req.getTags().stream()
+                    .filter(s -> s != null && !s.isBlank()).map(String::trim).distinct().toList();
+            if (!cleanTags.isEmpty()) {
+                postMapper.insertTags(postId, cleanTags);
+            }
+        }
+        return detail(postId, userId);
+    }
+
+    /** 删除帖子（仅作者）：级联清理关联表并解除私信/引用关联 */
+    @Transactional
+    public void delete(Long postId, Long userId) {
+        if (userId == null) {
+            throw new BusinessException(401, "请先登录");
+        }
+        Post existing = postMapper.selectReplyMeta(postId);
+        if (existing == null) {
+            throw BusinessException.notFound("帖子");
+        }
+        if (!userId.equals(existing.getAuthorId())) {
+            throw new BusinessException(403, "只能删除自己发布的帖子");
+        }
+        postMapper.deleteReplyLikesByPost(postId);
+        postMapper.deleteRepliesByPost(postId);
+        postMapper.deleteLikesByPost(postId);
+        postMapper.deleteSavesByPost(postId);
+        postMapper.deleteTags(postId);
+        postMapper.deletePollVotesByPost(postId);
+        postMapper.deletePollOptionsByPost(postId);
+        postMapper.deletePollByPost(postId);
+        postMapper.clearDmPostRef(postId);
+        postMapper.clearQuotedPostRef(postId);
+        postMapper.deletePost(postId, userId);
     }
 
     /** 收藏切换 */

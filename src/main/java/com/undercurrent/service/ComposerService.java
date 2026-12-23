@@ -224,6 +224,9 @@ public class ComposerService {
         if (pollId == null) {
             throw BusinessException.notFound("投票");
         }
+        if (composerMapper.isPollExpired(pollId) > 0) {
+            throw new BusinessException(400, "投票已结束");
+        }
         if (composerMapper.existsVote(pollId, userId) > 0) {
             throw new BusinessException(400, "你已经投过票了");
         }

@@ -25,6 +25,13 @@ public class StoryController {
         return ApiResponse.ok(storyService.listByUser(userId, viewerId));
     }
 
+    @GetMapping("/feed")
+    public ApiResponse<List<StoryVO>> feed(
+            @RequestParam(defaultValue = "100") int limit,
+            @RequestHeader(value = "X-User-Id", required = false) Long viewerId) {
+        return ApiResponse.ok(storyService.listFeed(viewerId, limit));
+    }
+
     @PostMapping
     public ApiResponse<StoryVO> create(
             @Valid @RequestBody CreateStoryRequest req,

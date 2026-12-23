@@ -110,4 +110,25 @@ public interface UserMapper {
 
     /** 记录一次改账号 */
     int insertHandleChange(@Param("id") Long id);
+
+    /** 拉黑 / 取消拉黑 / 黑名单列表 */
+    int existsBlock(@Param("blockerId") Long blockerId, @Param("blockedId") Long blockedId);
+
+    int existsBlockEither(@Param("a") Long a, @Param("b") Long b);
+
+    int insertBlock(@Param("blockerId") Long blockerId, @Param("blockedId") Long blockedId);
+
+    int deleteBlock(@Param("blockerId") Long blockerId, @Param("blockedId") Long blockedId);
+
+    List<UserProfileVO> selectBlockedUsers(@Param("blockerId") Long blockerId);
+
+    /** 通知偏好（静音类型 CSV） */
+    String selectMutedNotify(@Param("id") Long id);
+
+    int updateMutedNotify(@Param("id") Long id, @Param("mutedNotify") String mutedNotify);
+
+    /** 注销账号：查密码哈希 + 软删脱敏 */
+    String selectPasswordHash(@Param("id") Long id);
+
+    int deactivateUser(@Param("id") Long id);
 }

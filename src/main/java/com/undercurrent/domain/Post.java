@@ -25,7 +25,7 @@ public class Post {
     private Long quotedPostId;
     private Long musicTrackId;
     private String place;
-    /** 可见范围：public 公开 / private 私密 / blocked 屏蔽 */
+    /** 可见范围：public 公开 / followers 粉丝 / mutual 互关 / private 私密 / blocked 屏蔽 */
     private String visibility;
     /** 合作者用户 id，逗号分隔 */
     private String collaborators;

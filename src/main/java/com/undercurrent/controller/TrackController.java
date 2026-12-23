@@ -33,11 +33,12 @@ public class TrackController {
     public ApiResponse<PageResult<TrackVO>> list(
             @RequestParam(required = false) String genre,
             @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Long artistId,
             @RequestParam(defaultValue = "latest") String sort,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestHeader(value = "X-User-Id", required = false) Long userId) {
-        return ApiResponse.ok(trackService.list(genre, keyword, sort, userId,
+        return ApiResponse.ok(trackService.list(genre, keyword, artistId, sort, userId,
                 Math.max(1, page), Math.min(100, Math.max(1, size))));
     }
 
@@ -52,6 +53,20 @@ public class TrackController {
     public ApiResponse<TrackVO> create(@Valid @RequestBody CreateTrackRequest req,
                                        @RequestHeader(value = "X-User-Id", required = false) Long userId) {
         return ApiResponse.ok(trackService.create(req, userId));
+    }
+
+    @PutMapping("/{id}")
+    public ApiResponse<TrackVO> update(@PathVariable Long id,
+                                       @RequestBody CreateTrackRequest req,
+                                       @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        return ApiResponse.ok(trackService.update(id, req, userId));
+    }
+
+    @DeleteMapping("/{id}")
+    public ApiResponse<Void> delete(@PathVariable Long id,
+                                    @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        trackService.delete(id, userId);
+        return ApiResponse.ok(null);
     }
 
     /** 封面图上传：base64 dataUrl，返回 /track-covers/xxx */
@@ -79,8 +94,9 @@ public class TrackController {
     }
 
     @GetMapping("/{id}/comments")
-    public ApiResponse<List<TrackCommentVO>> comments(@PathVariable Long id) {
-        return ApiResponse.ok(trackService.comments(id));
+    public ApiResponse<List<TrackCommentVO>> comments(@PathVariable Long id,
+                                                      @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        return ApiResponse.ok(trackService.comments(id, userId));
     }
 
     @PostMapping("/{id}/comments")
@@ -88,6 +104,14 @@ public class TrackController {
                                                     @Valid @RequestBody CreateTrackCommentRequest req,
                                                     @RequestHeader(value = "X-User-Id", required = false) Long userId) {
         return ApiResponse.ok(trackService.addComment(id, userId, req));
+    }
+
+    @PostMapping("/{id}/comments/{commentId}/reaction")
+    public ApiResponse<Map<String, Object>> reactComment(@PathVariable Long id,
+                                                         @PathVariable Long commentId,
+                                                         @RequestBody Map<String, String> req,
+                                                         @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        return ApiResponse.ok(trackService.toggleCommentReaction(id, commentId, req.get("kind"), userId));
     }
 
     @DeleteMapping("/{id}/comments/{commentId}")

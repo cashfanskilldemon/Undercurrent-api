@@ -37,16 +37,56 @@ public interface PostMapper {
 
     Post selectReplyMeta(@Param("id") Long id);
 
+    PostReply selectReplyByIdRaw(@Param("id") Long id);
+
     int insertReply(PostReply reply);
+
+    int deleteReply(@Param("id") Long id, @Param("postId") Long postId, @Param("userId") Long userId);
+
+    int addReplyLikeCount(@Param("id") Long id, @Param("delta") int delta);
+
+    int insertReplyLike(@Param("userId") Long userId, @Param("replyId") Long replyId);
+
+    int deleteReplyLike(@Param("userId") Long userId, @Param("replyId") Long replyId);
+
+    int existsReplyLike(@Param("userId") Long userId, @Param("replyId") Long replyId);
+
+    Integer selectReplyLikesCount(@Param("id") Long id);
 
     int insert(Post post);
 
     int insertTags(@Param("postId") Long postId, @Param("tags") List<String> tags);
 
+    int updatePost(Post post);
+
+    int deleteTags(@Param("postId") Long postId);
+
+    int deleteReplyLikesByPost(@Param("postId") Long postId);
+
+    int deleteRepliesByPost(@Param("postId") Long postId);
+
+    int deleteLikesByPost(@Param("postId") Long postId);
+
+    int deleteSavesByPost(@Param("postId") Long postId);
+
+    int deletePollVotesByPost(@Param("postId") Long postId);
+
+    int deletePollOptionsByPost(@Param("postId") Long postId);
+
+    int deletePollByPost(@Param("postId") Long postId);
+
+    int clearDmPostRef(@Param("postId") Long postId);
+
+    int clearQuotedPostRef(@Param("postId") Long postId);
+
+    int deletePost(@Param("id") Long id, @Param("authorId") Long authorId);
+
     /** 点赞数增减，delta 为 +1 / -1 */
     int addLikeCount(@Param("id") Long id, @Param("delta") int delta);
 
     int addReplyCount(@Param("id") Long id, @Param("delta") int delta);
+
+    int addRepostCount(@Param("id") Long id, @Param("delta") int delta);
 
     int insertLike(@Param("userId") Long userId, @Param("postId") Long postId);
 

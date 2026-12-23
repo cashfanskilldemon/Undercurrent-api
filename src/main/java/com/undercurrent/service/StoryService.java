@@ -25,6 +25,10 @@ public class StoryService {
         return storyMapper.selectByUser(uid);
     }
 
+    public List<StoryVO> listFeed(Long viewerId, int limit) {
+        return storyMapper.selectFeed(viewerId, Math.min(200, Math.max(1, limit)));
+    }
+
     @Transactional
     public StoryVO create(CreateStoryRequest req, Long userId) {
         if (userId == null) {

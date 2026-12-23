@@ -12,6 +12,8 @@ public interface StoryMapper {
 
     List<StoryVO> selectByUser(@Param("userId") Long userId);
 
+    List<StoryVO> selectFeed(@Param("viewerId") Long viewerId, @Param("limit") int limit);
+
     StoryVO selectById(@Param("id") Long id);
 
     int insert(Story story);

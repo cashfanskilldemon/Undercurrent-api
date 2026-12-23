@@ -32,6 +32,7 @@ CREATE TABLE app_user (
   followers_count INT UNSIGNED    NOT NULL DEFAULT 0      COMMENT '粉丝数（冗余，便于排序）',
   following_count INT UNSIGNED    NOT NULL DEFAULT 0      COMMENT '关注数',
   verified        TINYINT(1)      NOT NULL DEFAULT 0      COMMENT '认证徽章',
+  muted_notify    VARCHAR(120)        NULL                COMMENT '静音的通知类型，逗号分隔如 like,follow',
   password_hash   VARCHAR(100)        NULL                COMMENT '预留登录，BCrypt',
   status          TINYINT         NOT NULL DEFAULT 1      COMMENT '1 正常 0 禁用',
   created_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -111,12 +112,23 @@ CREATE TABLE track_comment (
   id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   track_id   BIGINT UNSIGNED NOT NULL,
   user_id    BIGINT UNSIGNED NOT NULL,
+  parent_id  BIGINT UNSIGNED      NULL COMMENT '父评论 id',
   at_sec     INT UNSIGNED         NULL COMMENT '时间轴秒数，NULL 为普通评论',
   body       VARCHAR(500)    NOT NULL,
   created_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY idx_track_time (track_id, created_at DESC)
 ) ENGINE=InnoDB COMMENT='作品时间轴评论';
+
+DROP TABLE IF EXISTS track_comment_reaction;
+CREATE TABLE track_comment_reaction (
+  user_id    BIGINT UNSIGNED NOT NULL,
+  comment_id BIGINT UNSIGNED NOT NULL,
+  kind       VARCHAR(16)     NOT NULL COMMENT 'like | dislike',
+  created_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, comment_id),
+  KEY idx_comment (comment_id)
+) ENGINE=InnoDB COMMENT='作品评论点赞/差评';
 
 DROP TABLE IF EXISTS track_tag;
 CREATE TABLE track_tag (
@@ -180,14 +192,14 @@ CREATE TABLE post (
   quoted_post_id      BIGINT UNSIGNED      NULL COMMENT '引用的帖子 id',
   music_track_id      BIGINT UNSIGNED      NULL COMMENT '附带音乐 track id',
   place               VARCHAR(120)         NULL COMMENT '发帖地点',
-  visibility          VARCHAR(16)      NOT NULL DEFAULT 'public' COMMENT '可见范围：public 公开 / private 私密 / blocked 屏蔽',
+  visibility          VARCHAR(16)      NOT NULL DEFAULT 'public' COMMENT '可见范围：public 公开 / followers 粉丝 / mutual 互关 / private 私密 / blocked 屏蔽',
   collaborators       TEXT                 NULL COMMENT '合作者用户 id，逗号分隔',
   hidden_from         TEXT                 NULL COMMENT '不可见名单用户 id，逗号分隔（这些人看不到帖子）',
   ai_label            TINYINT(1)       NOT NULL DEFAULT 0 COMMENT 'AI 生成内容标识',
   scheduled_at        DATETIME             NULL COMMENT '定时发布时间，NULL 立即发布',
   hide_counts         TINYINT(1)       NOT NULL DEFAULT 0 COMMENT '隐藏获赞数与浏览量（仅作者可见）',
   comments_disabled   TINYINT(1)       NOT NULL DEFAULT 0 COMMENT '关闭评论',
-  reply_scope         VARCHAR(20)      NOT NULL DEFAULT 'anyone' COMMENT '谁能回复和引用：anyone / followers / following / mentioned',
+  reply_scope         VARCHAR(20)      NOT NULL DEFAULT 'anyone' COMMENT '谁能回复和引用：anyone / followers / mutual（兼容旧 following / mentioned）',
   share_threads       TINYINT(1)       NOT NULL DEFAULT 1 COMMENT '分享到 Threads',
   auto_threads        TINYINT(1)       NOT NULL DEFAULT 0 COMMENT '自动分享到 Threads',
   alt_text            TEXT                 NULL COMMENT '图片无障碍替代文本',
@@ -343,9 +355,10 @@ CREATE TABLE direct_message (
   conversation_id BIGINT UNSIGNED NOT NULL COMMENT '所属会话 id',
   sender_id       BIGINT UNSIGNED NOT NULL COMMENT '发送者 id',
   content         VARCHAR(1000)   NOT NULL DEFAULT '' COMMENT '消息正文（纯文本必填，媒体可选）',
-  msg_type        VARCHAR(16)     NOT NULL DEFAULT 'text' COMMENT 'text|image|sticker|track',
+  msg_type        VARCHAR(16)     NOT NULL DEFAULT 'text' COMMENT 'text|image|sticker|track|post',
   media_url       VARCHAR(255)        NULL COMMENT '图片或表情路径',
   track_id        BIGINT UNSIGNED     NULL COMMENT '分享的作品 id',
+  post_id         BIGINT UNSIGNED     NULL COMMENT '转发的帖子 id',
   is_read         TINYINT(1)      NOT NULL DEFAULT 0 COMMENT '0未读 1已读',
   created_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
@@ -437,3 +450,21 @@ CREATE TABLE story (
   PRIMARY KEY (id),
   KEY idx_story_user_time (user_id, created_at)
 ) ENGINE=InnoDB COMMENT='个人主页日常动态';
+
+-- ------------------------------------------------------------
+-- 16. 社区举报
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS report;
+CREATE TABLE report (
+  id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '主键',
+  reporter_id  BIGINT UNSIGNED NOT NULL COMMENT '举报人 id',
+  target_type  VARCHAR(24)     NOT NULL COMMENT 'post/track/plugin/user/reply/track_comment',
+  target_id    BIGINT UNSIGNED NOT NULL COMMENT '目标 id',
+  reason       VARCHAR(64)     NOT NULL COMMENT '举报原因',
+  detail       VARCHAR(500)        NULL COMMENT '补充说明',
+  status       VARCHAR(16)     NOT NULL DEFAULT 'open' COMMENT 'open/closed',
+  created_at   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_report_target (target_type, target_id),
+  KEY idx_report_reporter (reporter_id)
+) ENGINE=InnoDB COMMENT='社区举报';

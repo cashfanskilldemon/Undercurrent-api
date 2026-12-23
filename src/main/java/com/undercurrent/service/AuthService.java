@@ -160,6 +160,26 @@ public class AuthService {
         loginAttemptService.reset(user.getHandle());
     }
 
+    /** 已登录用户修改密码 */
+    @Transactional
+    public void changePassword(Long userId, String currentPassword, String newPassword) {
+        if (userId == null) {
+            throw new BusinessException(401, "请先登录");
+        }
+        if (newPassword == null || newPassword.length() < 6) {
+            throw new BusinessException(400, "新密码至少 6 位");
+        }
+        String hash = userMapper.selectPasswordHash(userId);
+        if (hash == null) {
+            throw BusinessException.notFound("用户");
+        }
+        if (currentPassword == null || currentPassword.isEmpty()
+                || !PasswordHasher.matches(currentPassword, hash)) {
+            throw new BusinessException(400, "当前密码不正确");
+        }
+        userMapper.updatePasswordHash(userId, PasswordHasher.hash(newPassword));
+    }
+
     /** 发送验证码（注册 / 重置密码），返回明文码供 dev 环境回显 */
     public String sendCode(String target, String scene, VerificationCodeService.Channel channel) {
         return verificationCodeService.send(target.trim(), scene, channel);

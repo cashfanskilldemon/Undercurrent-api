@@ -56,9 +56,15 @@
     <sql id="listWhere">
         <where>
             <if test="genreId != null">AND t.genre_id = #{genreId}</if>
+            <if test="artistId != null">AND t.artist_id = #{artistId}</if>
             <if test="keyword != null and keyword != ''">
                 AND (t.title LIKE CONCAT('%', #{keyword}, '%')
                      OR t.blurb LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+            <if test="viewerId != null">
+                AND NOT EXISTS(SELECT 1 FROM user_block ub
+                               WHERE (ub.blocker_id = #{viewerId} AND ub.blocked_id = t.artist_id)
+                                  OR (ub.blocker_id = t.artist_id AND ub.blocked_id = #{viewerId}))
             </if>
         </where>
     </sql>
@@ -125,11 +131,59 @@
         </foreach>
     </insert>
 
+    <update id="updateTrack" parameterType="com.undercurrent.domain.Track">
+        UPDATE track
+        SET title = #{title},
+            genre_id = #{genreId},
+            bpm = #{bpm},
+            musical_key = #{musicalKey},
+            blurb = #{blurb},
+            lyrics = #{lyrics},
+            cover = #{cover}
+        WHERE id = #{id} AND artist_id = #{artistId}
+    </update>
+
+    <delete id="deleteTags">
+        DELETE FROM track_tag WHERE track_id = #{trackId}
+    </delete>
+
+    <delete id="deleteCommentReactionsByTrack">
+        DELETE FROM track_comment_reaction WHERE comment_id IN (SELECT id FROM track_comment WHERE track_id = #{trackId})
+    </delete>
+
+    <delete id="deleteCommentsByTrack">
+        DELETE FROM track_comment WHERE track_id = #{trackId}
+    </delete>
+
+    <delete id="deleteLikesByTrack">
+        DELETE FROM track_like WHERE track_id = #{trackId}
+    </delete>
+
+    <update id="clearDmTrackRef">
+        UPDATE direct_message SET track_id = NULL WHERE track_id = #{trackId}
+    </update>
+
+    <update id="clearPostAttachmentTrackRef">
+        UPDATE post SET attachment_kind = NULL, attachment_track_id = NULL WHERE attachment_track_id = #{trackId}
+    </update>
+
+    <update id="clearPostMusicTrackRef">
+        UPDATE post SET music_track_id = NULL WHERE music_track_id = #{trackId}
+    </update>
+
+    <delete id="deleteTrack">
+        DELETE FROM track WHERE id = #{id} AND artist_id = #{artistId}
+    </delete>
+
     <resultMap id="TrackCommentVOMap" type="com.undercurrent.vo.TrackCommentVO">
         <id property="id" column="id"/>
         <result property="trackId" column="track_id"/>
+        <result property="parentId" column="parent_id"/>
         <result property="atSec" column="at_sec"/>
         <result property="body" column="body"/>
+        <result property="likesCount" column="likes_count"/>
+        <result property="dislikesCount" column="dislikes_count"/>
+        <result property="myReaction" column="my_reaction"/>
         <result property="createdAt" column="created_at"/>
         <association property="user" javaType="com.undercurrent.vo.UserVO">
             <id property="id" column="user_id"/>
@@ -142,18 +196,29 @@
     </resultMap>
 
     <select id="selectComments" resultMap="TrackCommentVOMap">
-        SELECT c.id, c.track_id, c.at_sec, c.body, c.created_at,
+        SELECT c.id, c.track_id, c.parent_id, c.at_sec, c.body, c.created_at,
+               (SELECT COUNT(*) FROM track_comment_reaction r WHERE r.comment_id = c.id AND r.kind = 'like') AS likes_count,
+               (SELECT COUNT(*) FROM track_comment_reaction r WHERE r.comment_id = c.id AND r.kind = 'dislike') AS dislikes_count,
+               (SELECT r.kind FROM track_comment_reaction r WHERE r.comment_id = c.id AND r.user_id = #{viewerId} LIMIT 1) AS my_reaction,
                u.id AS user_id, u.nickname AS user_name, u.handle AS user_handle,
                u.avatar_hue AS user_hue, u.avatar AS user_avatar, u.verified AS user_verified
         FROM track_comment c
         JOIN app_user u ON u.id = c.user_id
         WHERE c.track_id = #{trackId}
+        <if test="viewerId != null">
+          AND NOT EXISTS(SELECT 1 FROM user_block ub
+                         WHERE (ub.blocker_id = #{viewerId} AND ub.blocked_id = c.user_id)
+                            OR (ub.blocker_id = c.user_id AND ub.blocked_id = #{viewerId}))
+        </if>
         ORDER BY c.created_at DESC, c.id DESC
         LIMIT 200
     </select>
 
     <select id="selectCommentById" resultMap="TrackCommentVOMap">
-        SELECT c.id, c.track_id, c.at_sec, c.body, c.created_at,
+        SELECT c.id, c.track_id, c.parent_id, c.at_sec, c.body, c.created_at,
+               (SELECT COUNT(*) FROM track_comment_reaction r WHERE r.comment_id = c.id AND r.kind = 'like') AS likes_count,
+               (SELECT COUNT(*) FROM track_comment_reaction r WHERE r.comment_id = c.id AND r.kind = 'dislike') AS dislikes_count,
+               (SELECT r.kind FROM track_comment_reaction r WHERE r.comment_id = c.id AND r.user_id = #{viewerId} LIMIT 1) AS my_reaction,
                u.id AS user_id, u.nickname AS user_name, u.handle AS user_handle,
                u.avatar_hue AS user_hue, u.avatar AS user_avatar, u.verified AS user_verified
         FROM track_comment c
@@ -167,9 +232,38 @@
         ORDER BY id DESC LIMIT 1
     </select>
 
+    <select id="selectArtistId" resultType="long">
+        SELECT artist_id FROM track WHERE id = #{id}
+    </select>
+
+    <select id="selectTitle" resultType="string">
+        SELECT title FROM track WHERE id = #{id}
+    </select>
+
+    <select id="selectCommentTrackId" resultType="long">
+        SELECT track_id FROM track_comment WHERE id = #{id}
+    </select>
+
+    <select id="selectCommentReaction" resultType="string">
+        SELECT kind FROM track_comment_reaction WHERE user_id = #{userId} AND comment_id = #{commentId} LIMIT 1
+    </select>
+
+    <insert id="upsertCommentReaction">
+        INSERT INTO track_comment_reaction (user_id, comment_id, kind)
+        VALUES (#{userId}, #{commentId}, #{kind})
+    </insert>
+
+    <delete id="deleteCommentReaction">
+        DELETE FROM track_comment_reaction WHERE user_id = #{userId} AND comment_id = #{commentId}
+    </delete>
+
+    <select id="countCommentReactions" resultType="int">
+        SELECT COUNT(*) FROM track_comment_reaction WHERE comment_id = #{commentId} AND kind = #{kind}
+    </select>
+
     <insert id="insertComment">
-        INSERT INTO track_comment (track_id, user_id, at_sec, body)
-        VALUES (#{trackId}, #{userId}, #{atSec}, #{body})
+        INSERT INTO track_comment (track_id, user_id, parent_id, at_sec, body)
+        VALUES (#{trackId}, #{userId}, #{parentId}, #{atSec}, #{body})
     </insert>
 
     <update id="addCommentsCount">
@@ -177,6 +271,6 @@
     </update>
 
     <delete id="deleteComment">
-        DELETE FROM track_comment WHERE id = #{id} AND user_id = #{userId}
+        DELETE FROM track_comment WHERE id = #{id} AND track_id = #{trackId} AND user_id = #{userId}
     </delete>
 </mapper>

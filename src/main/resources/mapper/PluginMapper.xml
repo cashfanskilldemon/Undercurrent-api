@@ -57,7 +57,15 @@
             <if test="categoryId != null">AND p.category_id = #{categoryId}</if>
             <if test="keyword != null and keyword != ''">
                 AND (p.name LIKE CONCAT('%', #{keyword}, '%')
-                     OR p.tagline LIKE CONCAT('%', #{keyword}, '%'))
+                     OR p.tagline LIKE CONCAT('%', #{keyword}, '%')
+                     OR p.formats LIKE CONCAT('%', #{keyword}, '%')
+                     OR a.nickname LIKE CONCAT('%', #{keyword}, '%')
+                     OR a.handle LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+            <if test="viewerId != null">
+                AND NOT EXISTS(SELECT 1 FROM user_block ub
+                               WHERE (ub.blocker_id = #{viewerId} AND ub.blocked_id = p.maker_id)
+                                  OR (ub.blocker_id = p.maker_id AND ub.blocked_id = #{viewerId}))
             </if>
         </where>
     </sql>
@@ -72,6 +80,7 @@
 
     <select id="countList" resultType="long">
         SELECT COUNT(*) FROM plugin p
+        JOIN app_user a ON a.id = p.maker_id
         <include refid="listWhere"/>
     </select>
 
@@ -90,4 +99,34 @@
                 0, #{formats}, #{os}, #{version}, #{fileSize}, #{hue}, #{knobs},
                 #{tagline}, #{cover}, #{covers}, #{filePath}, #{fileName}, #{description}, NOW())
     </insert>
+
+    <update id="updateByMaker" parameterType="com.undercurrent.domain.Plugin">
+        UPDATE plugin
+        SET name = #{name},
+            category_id = #{categoryId},
+            formats = #{formats},
+            os = #{os},
+            version = #{version},
+            file_size = #{fileSize},
+            tagline = #{tagline},
+            cover = #{cover},
+            covers = #{covers},
+            file_path = #{filePath},
+            file_name = #{fileName},
+            description = #{description},
+            updated_at = NOW()
+        WHERE id = #{id} AND maker_id = #{makerId}
+    </update>
+
+    <update id="addDownloads">
+        UPDATE plugin SET downloads = downloads + 1 WHERE id = #{id}
+    </update>
+
+    <select id="selectDownloads" resultType="int">
+        SELECT downloads FROM plugin WHERE id = #{id}
+    </select>
+
+    <delete id="deleteByMaker">
+        DELETE FROM plugin WHERE id = #{id} AND maker_id = #{makerId}
+    </delete>
 </mapper>

@@ -14,6 +14,21 @@ public class DirectMessageVO {
     private String mediaUrl;
     private Long trackId;
     private PostVO.TrackBrief track;
+    private UserVO trackArtist;
+    private Long postId;
+    private PostBrief post;
     private boolean read;
     private LocalDateTime createdAt;
+
+    @Data
+    public static class PostBrief {
+        private Long id;
+        private String authorName;
+        private String authorHandle;
+        private String authorAvatar;
+        private Integer authorHue;
+        private String body;
+        private String image;
+        private String channel;
+    }
 }

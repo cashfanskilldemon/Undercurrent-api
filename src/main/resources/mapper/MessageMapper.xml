@@ -9,6 +9,10 @@
         <result property="lastSenderId" column="last_sender_id"/>
         <result property="lastMessageAt" column="last_message_at"/>
         <result property="unreadCount" column="unread_count"/>
+        <result property="iFollow" column="i_follow"/>
+        <result property="peerFollowsMe" column="peer_follows_me"/>
+        <result property="mutualFollow" column="mutual_follow"/>
+        <result property="remainingFreeMessages" column="remaining_free_messages"/>
         <association property="peer" javaType="com.undercurrent.vo.UserVO">
             <id property="id" column="peer_id"/>
             <result property="name" column="peer_name"/>
@@ -30,6 +34,7 @@
         <result property="msgType" column="msg_type"/>
         <result property="mediaUrl" column="media_url"/>
         <result property="trackId" column="track_id"/>
+        <result property="postId" column="post_id"/>
         <result property="read" column="is_read"/>
         <result property="createdAt" column="created_at"/>
         <association property="track" javaType="com.undercurrent.vo.PostVO$TrackBrief">
@@ -39,15 +44,41 @@
             <result property="durationSec" column="t_duration_sec"/>
             <result property="bpm" column="t_bpm"/>
         </association>
+        <association property="trackArtist" javaType="com.undercurrent.vo.UserVO">
+            <id property="id" column="ta_id"/>
+            <result property="name" column="ta_name"/>
+            <result property="handle" column="ta_handle"/>
+            <result property="avatar" column="ta_avatar"/>
+            <result property="hue" column="ta_hue"/>
+        </association>
+        <association property="post" javaType="com.undercurrent.vo.DirectMessageVO$PostBrief">
+            <id property="id" column="p_id"/>
+            <result property="authorName" column="p_author_name"/>
+            <result property="authorHandle" column="p_author_handle"/>
+            <result property="authorAvatar" column="p_author_avatar"/>
+            <result property="authorHue" column="p_author_hue"/>
+            <result property="body" column="p_body"/>
+            <result property="image" column="p_image"/>
+            <result property="channel" column="p_channel"/>
+        </association>
     </resultMap>
 
     <sql id="msgSelect">
         SELECT m.id, m.conversation_id, m.sender_id, m.content,
-               m.msg_type, m.media_url, m.track_id, m.is_read, m.created_at,
+               m.msg_type, m.media_url, m.track_id, m.post_id, m.is_read, m.created_at,
                t.id AS t_id, t.title AS t_title, t.cover AS t_cover,
-               t.duration_sec AS t_duration_sec, t.bpm AS t_bpm
+               t.duration_sec AS t_duration_sec, t.bpm AS t_bpm,
+               ta.id AS ta_id, ta.nickname AS ta_name, ta.handle AS ta_handle,
+               ta.avatar AS ta_avatar, ta.avatar_hue AS ta_hue,
+               p.id AS p_id, pa.nickname AS p_author_name, pa.handle AS p_author_handle,
+               pa.avatar AS p_author_avatar, pa.avatar_hue AS p_author_hue,
+               p.body AS p_body, p.image AS p_image, pc.name AS p_channel
         FROM direct_message m
         LEFT JOIN track t ON t.id = m.track_id
+        LEFT JOIN app_user ta ON ta.id = t.artist_id
+        LEFT JOIN post p ON p.id = m.post_id
+        LEFT JOIN app_user pa ON pa.id = p.author_id
+        LEFT JOIN channel pc ON pc.id = p.channel_id
     </sql>
 
     <sql id="convSelect">
@@ -58,12 +89,25 @@
                         WHEN 'image' THEN '[图片]'
                         WHEN 'sticker' THEN '[表情]'
                         WHEN 'track' THEN CONCAT('[作品] ', COALESCE((SELECT title FROM track WHERE id = m.track_id), ''))
+                        WHEN 'post' THEN CONCAT('[转发] ', COALESCE((SELECT SUBSTRING(body, 1, 28) FROM post WHERE id = m.post_id), ''))
                         ELSE m.content
                     END
              FROM direct_message m WHERE m.conversation_id = c.id ORDER BY m.id DESC LIMIT 1) AS last_message,
             (SELECT m.sender_id FROM direct_message m WHERE m.conversation_id = c.id ORDER BY m.id DESC LIMIT 1) AS last_sender_id,
             (SELECT COUNT(*) FROM direct_message m
              WHERE m.conversation_id = c.id AND m.sender_id != #{userId} AND m.is_read = 0) AS unread_count,
+            EXISTS(SELECT 1 FROM user_follow f WHERE f.follower_id = #{userId} AND f.followee_id = u.id) AS i_follow,
+            EXISTS(SELECT 1 FROM user_follow f WHERE f.follower_id = u.id AND f.followee_id = #{userId}) AS peer_follows_me,
+            (EXISTS(SELECT 1 FROM user_follow f WHERE f.follower_id = #{userId} AND f.followee_id = u.id)
+             AND EXISTS(SELECT 1 FROM user_follow f WHERE f.follower_id = u.id AND f.followee_id = #{userId})) AS mutual_follow,
+            CASE
+                WHEN EXISTS(SELECT 1 FROM user_follow f WHERE f.follower_id = #{userId} AND f.followee_id = u.id)
+                 AND EXISTS(SELECT 1 FROM user_follow f WHERE f.follower_id = u.id AND f.followee_id = #{userId})
+                    THEN NULL
+                WHEN (SELECT COUNT(*) FROM direct_message m WHERE m.conversation_id = c.id AND m.sender_id = u.id) > 0
+                    THEN NULL
+                ELSE GREATEST(0, 3 - (SELECT COUNT(*) FROM direct_message m WHERE m.conversation_id = c.id AND m.sender_id = #{userId}))
+            END AS remaining_free_messages,
             u.id AS peer_id,
             u.nickname AS peer_name,
             u.handle AS peer_handle,
@@ -99,7 +143,7 @@
 
     <insert id="insertConversationIgnore">
         INSERT IGNORE INTO conversation (user_a, user_b, last_message_at)
-        VALUES (#{userA}, #{userB}, NOW())
+        VALUES (#{userA}, #{userB}, NULL)
     </insert>
 
     <select id="countBlockEitherWay" resultType="int">
@@ -108,11 +152,31 @@
            OR (blocker_id = #{u2} AND blocked_id = #{u1})
     </select>
 
+    <select id="countFollow" resultType="int">
+        SELECT COUNT(*) FROM user_follow
+        WHERE follower_id = #{followerId} AND followee_id = #{followeeId}
+    </select>
+
+    <select id="countMessagesBySender" resultType="int">
+        SELECT COUNT(*) FROM direct_message
+        WHERE conversation_id = #{conversationId} AND sender_id = #{senderId}
+    </select>
+
     <select id="selectMessagesAfter" resultMap="DirectMessageVOMap">
         <include refid="msgSelect"/>
         WHERE m.conversation_id = #{conversationId} AND m.id &gt; #{afterId}
         ORDER BY m.id ASC
         LIMIT #{limit}
+    </select>
+
+    <select id="selectMessagesBefore" resultMap="DirectMessageVOMap">
+        SELECT * FROM (
+            <include refid="msgSelect"/>
+            WHERE m.conversation_id = #{conversationId} AND m.id &lt; #{beforeId}
+            ORDER BY m.id DESC
+            LIMIT #{limit}
+        ) sub
+        ORDER BY sub.id ASC
     </select>
 
     <select id="selectRecentMessages" resultMap="DirectMessageVOMap">
@@ -127,8 +191,8 @@
 
     <insert id="insertMessage" parameterType="com.undercurrent.vo.DirectMessageVO"
             useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO direct_message (conversation_id, sender_id, content, msg_type, media_url, track_id, is_read)
-        VALUES (#{conversationId}, #{senderId}, #{content}, #{msgType}, #{mediaUrl}, #{trackId}, 0)
+        INSERT INTO direct_message (conversation_id, sender_id, content, msg_type, media_url, track_id, post_id, is_read)
+        VALUES (#{conversationId}, #{senderId}, #{content}, #{msgType}, #{mediaUrl}, #{trackId}, #{postId}, 0)
     </insert>
 
     <select id="selectMessageById" resultMap="DirectMessageVOMap">

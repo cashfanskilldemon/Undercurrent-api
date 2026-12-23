@@ -37,9 +37,10 @@ public class MessageController {
     public ApiResponse<List<DirectMessageVO>> messages(
             @PathVariable Long id,
             @RequestParam(required = false) Long afterId,
+            @RequestParam(required = false) Long beforeId,
             @RequestParam(defaultValue = "50") int limit,
             @RequestHeader(value = "X-User-Id", required = false) Long userId) {
-        return ApiResponse.ok(messageService.listMessages(userId, id, afterId, limit));
+        return ApiResponse.ok(messageService.listMessages(userId, id, afterId, beforeId, limit));
     }
 
     @PostMapping("/conversations/{id}/messages")

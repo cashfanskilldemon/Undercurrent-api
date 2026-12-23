@@ -75,6 +75,18 @@ public class AuthController {
         return ApiResponse.ok(Map.of("ok", true));
     }
 
+    /** 已登录用户修改密码 */
+    @PostMapping("/change-password")
+    public ApiResponse<Map<String, Object>> changePassword(
+            @RequestBody Map<String, String> body,
+            @org.springframework.web.bind.annotation.RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        authService.changePassword(
+                userId,
+                body == null ? null : body.get("currentPassword"),
+                body == null ? null : body.get("newPassword"));
+        return ApiResponse.ok(Map.of("ok", true));
+    }
+
     /**
      * 旧版「忘记密码申请」：给管理员发站内通知，人工重置（前端已改用上面的验证码重置，接口保留）。
      */

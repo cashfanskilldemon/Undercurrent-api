@@ -26,8 +26,9 @@ public class PluginController {
             @RequestParam(required = false) String category,
             @RequestParam(required = false) String keyword,
             @RequestParam(defaultValue = "1") int page,
-            @RequestParam(defaultValue = "20") int size) {
-        return ApiResponse.ok(pluginService.list(category, keyword,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        return ApiResponse.ok(pluginService.list(category, keyword, userId,
                 Math.max(1, page), Math.min(100, Math.max(1, size))));
     }
 
@@ -41,6 +42,25 @@ public class PluginController {
     public ApiResponse<PluginVO> create(@Valid @RequestBody CreatePluginRequest req,
                                         @RequestHeader(value = "X-User-Id", required = false) Long userId) {
         return ApiResponse.ok(pluginService.create(req, userId));
+    }
+
+    @PostMapping("/{id}/download")
+    public ApiResponse<Map<String, Object>> download(@PathVariable Long id) {
+        return ApiResponse.ok(Map.of("downloads", pluginService.recordDownload(id)));
+    }
+
+    @PutMapping("/{id}")
+    public ApiResponse<PluginVO> update(@PathVariable Long id,
+                                        @RequestBody CreatePluginRequest req,
+                                        @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        return ApiResponse.ok(pluginService.update(id, req, userId));
+    }
+
+    @DeleteMapping("/{id}")
+    public ApiResponse<Void> delete(@PathVariable Long id,
+                                    @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        pluginService.delete(id, userId);
+        return ApiResponse.ok(null);
     }
 
     /** 封面图上传：base64 dataUrl，返回 /plugin-covers/xxx */

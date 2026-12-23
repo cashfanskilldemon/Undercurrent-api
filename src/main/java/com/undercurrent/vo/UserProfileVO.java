@@ -21,6 +21,9 @@ public class UserProfileVO {
     private Integer following;
     /** 当前查看者是否已关注该用户 */
     private Boolean followed;
+    /** 当前查看者是否已拉黑该用户 / 是否被对方拉黑 */
+    private Boolean blocked;
+    private Boolean blockedMe;
     /** 该用户的作品数 / 帖子数，个人主页统计用 */
     private Integer tracks;
     private Integer posts;

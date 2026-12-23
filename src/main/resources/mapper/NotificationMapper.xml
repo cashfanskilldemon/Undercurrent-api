@@ -61,7 +61,12 @@
 
     <insert id="insert">
         INSERT INTO notification (recipient_id, actor_id, type, body, href, is_read)
-        VALUES (#{recipientId}, #{actorId}, #{type}, #{body}, #{href}, 0)
+        SELECT u.id, #{actorId}, #{type}, #{body}, #{href}, 0
+        FROM app_user u
+        WHERE u.id = #{recipientId}
+          AND u.status = 1
+          AND (#{type} = 'system'
+               OR CONCAT(',', COALESCE(u.muted_notify, ''), ',') NOT LIKE CONCAT('%,', #{type}, ',%'))
     </insert>
 
     <select id="existsOwned" resultType="int">

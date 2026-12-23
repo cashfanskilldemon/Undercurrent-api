@@ -38,6 +38,18 @@
         ORDER BY s.created_at ASC, s.id ASC
     </select>
 
+    <select id="selectFeed" resultMap="StoryVOMap">
+        <include refid="baseSelect"/>
+        WHERE u.status = 1
+        <if test="viewerId != null">
+          AND NOT EXISTS(SELECT 1 FROM user_block ub
+                         WHERE (ub.blocker_id = #{viewerId} AND ub.blocked_id = s.user_id)
+                            OR (ub.blocker_id = s.user_id AND ub.blocked_id = #{viewerId}))
+        </if>
+        ORDER BY s.created_at DESC, s.id DESC
+        LIMIT #{limit}
+    </select>
+
     <select id="selectById" resultMap="StoryVOMap">
         <include refid="baseSelect"/>
         WHERE s.id = #{id}

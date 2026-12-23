@@ -26,6 +26,7 @@ CREATE TABLE IF NOT EXISTS app_user (
   followers_count INT UNSIGNED    NOT NULL DEFAULT 0      COMMENT '粉丝数（冗余，便于排序）',
   following_count INT UNSIGNED    NOT NULL DEFAULT 0      COMMENT '关注数',
   verified        TINYINT(1)      NOT NULL DEFAULT 0      COMMENT '认证徽章',
+  muted_notify    VARCHAR(120)        NULL                COMMENT '静音的通知类型，逗号分隔如 like,follow',
   password_hash   VARCHAR(100)        NULL                COMMENT '预留登录，BCrypt',
   status          TINYINT         NOT NULL DEFAULT 1      COMMENT '1 正常 0 禁用',
   created_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -100,12 +101,22 @@ CREATE TABLE IF NOT EXISTS track_comment (
   id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   track_id   BIGINT UNSIGNED NOT NULL,
   user_id    BIGINT UNSIGNED NOT NULL,
+  parent_id  BIGINT UNSIGNED      NULL COMMENT '父评论 id',
   at_sec     INT UNSIGNED         NULL COMMENT '时间轴秒数，NULL 为普通评论',
   body       VARCHAR(500)    NOT NULL,
   created_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY (track_id, created_at DESC)
 ) ENGINE=InnoDB COMMENT='作品时间轴评论';
+
+CREATE TABLE IF NOT EXISTS track_comment_reaction (
+  user_id    BIGINT UNSIGNED NOT NULL,
+  comment_id BIGINT UNSIGNED NOT NULL,
+  kind       VARCHAR(16)     NOT NULL COMMENT 'like | dislike',
+  created_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, comment_id),
+  KEY (comment_id)
+) ENGINE=InnoDB COMMENT='作品评论点赞/差评';
 
 CREATE TABLE IF NOT EXISTS track_tag (
   track_id BIGINT UNSIGNED NOT NULL,
@@ -316,9 +327,10 @@ CREATE TABLE IF NOT EXISTS direct_message (
   conversation_id BIGINT UNSIGNED NOT NULL COMMENT '所属会话 id',
   sender_id       BIGINT UNSIGNED NOT NULL COMMENT '发送者 id',
   content         VARCHAR(1000)   NOT NULL DEFAULT '' COMMENT '消息正文（纯文本必填，媒体可选）',
-  msg_type        VARCHAR(16)     NOT NULL DEFAULT 'text' COMMENT 'text|image|sticker|track',
+  msg_type        VARCHAR(16)     NOT NULL DEFAULT 'text' COMMENT 'text|image|sticker|track|post',
   media_url       VARCHAR(255)        NULL COMMENT '图片或表情路径',
   track_id        BIGINT UNSIGNED     NULL COMMENT '分享的作品 id',
+  post_id         BIGINT UNSIGNED     NULL COMMENT '转发的帖子 id',
   is_read         TINYINT(1)      NOT NULL DEFAULT 0 COMMENT '0未读 1已读',
   created_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
@@ -441,3 +453,20 @@ ALTER TABLE direct_message ALTER COLUMN content SET DEFAULT '';
 ALTER TABLE direct_message ADD COLUMN IF NOT EXISTS msg_type VARCHAR(16) NOT NULL DEFAULT 'text';
 ALTER TABLE direct_message ADD COLUMN IF NOT EXISTS media_url VARCHAR(255) NULL;
 ALTER TABLE direct_message ADD COLUMN IF NOT EXISTS track_id BIGINT UNSIGNED NULL;
+ALTER TABLE direct_message ADD COLUMN IF NOT EXISTS post_id BIGINT UNSIGNED NULL;
+ALTER TABLE track_comment ADD COLUMN IF NOT EXISTS parent_id BIGINT UNSIGNED NULL;
+ALTER TABLE app_user ADD COLUMN IF NOT EXISTS muted_notify VARCHAR(120) NULL;
+
+CREATE TABLE IF NOT EXISTS report (
+  id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  reporter_id  BIGINT UNSIGNED NOT NULL,
+  target_type  VARCHAR(24)     NOT NULL,
+  target_id    BIGINT UNSIGNED NOT NULL,
+  reason       VARCHAR(64)     NOT NULL,
+  detail       VARCHAR(500)        NULL,
+  status       VARCHAR(16)     NOT NULL DEFAULT 'open',
+  created_at   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY (target_type, target_id),
+  KEY (reporter_id)
+);

@@ -21,9 +21,9 @@ public class SearchService {
         SearchResultVO r = new SearchResultVO();
         r.setQ(keyword == null ? "" : keyword);
         r.setUsers(userService.suggested(viewerId, keyword, n));
-        r.setTracks(trackService.list(null, keyword, "plays", viewerId, 1, n).getList());
+        r.setTracks(trackService.list(null, keyword, null, "plays", viewerId, 1, n).getList());
         r.setPosts(postService.list(null, keyword, null, viewerId, 1, n).getList());
-        r.setPlugins(pluginService.list(null, keyword, 1, n).getList());
+        r.setPlugins(pluginService.list(null, keyword, viewerId, 1, n).getList());
         return r;
     }
 }

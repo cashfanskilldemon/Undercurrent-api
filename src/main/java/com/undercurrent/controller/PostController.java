@@ -63,12 +63,43 @@ public class PostController {
         return ApiResponse.ok(postService.create(req, userId));
     }
 
+    @PutMapping("/{id}")
+    public ApiResponse<PostVO> update(@PathVariable Long id,
+                                      @RequestBody CreatePostRequest req,
+                                      @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        return ApiResponse.ok(postService.update(id, req, userId));
+    }
+
+    @DeleteMapping("/{id}")
+    public ApiResponse<Void> delete(@PathVariable Long id,
+                                    @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        postService.delete(id, userId);
+        return ApiResponse.ok(null);
+    }
+
     /** 发表回复 */
     @PostMapping("/{id}/replies")
     public ApiResponse<ReplyVO> reply(@PathVariable Long id,
                                       @Valid @RequestBody CreateReplyRequest req,
                                       @RequestHeader(value = "X-User-Id", required = false) Long userId) {
         return ApiResponse.ok(postService.reply(id, req, userId));
+    }
+
+    /** 点赞 / 取消点赞回复 */
+    @PostMapping("/{id}/replies/{replyId}/like")
+    public ApiResponse<Map<String, Object>> likeReply(@PathVariable Long id,
+                                                      @PathVariable Long replyId,
+                                                      @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        return ApiResponse.ok(postService.toggleReplyLike(id, replyId, userId));
+    }
+
+    /** 删除回复（仅作者） */
+    @DeleteMapping("/{id}/replies/{replyId}")
+    public ApiResponse<Void> deleteReply(@PathVariable Long id,
+                                         @PathVariable Long replyId,
+                                         @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        postService.deleteReply(id, replyId, userId);
+        return ApiResponse.ok(null);
     }
 
     /** 点赞 / 取消点赞 */

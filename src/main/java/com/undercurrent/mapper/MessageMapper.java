@@ -23,9 +23,17 @@ public interface MessageMapper {
 
     int countBlockEitherWay(@Param("u1") Long u1, @Param("u2") Long u2);
 
+    int countFollow(@Param("followerId") Long followerId, @Param("followeeId") Long followeeId);
+
+    int countMessagesBySender(@Param("conversationId") Long conversationId, @Param("senderId") Long senderId);
+
     List<DirectMessageVO> selectMessagesAfter(@Param("conversationId") Long conversationId,
                                               @Param("afterId") Long afterId,
                                               @Param("limit") int limit);
+
+    List<DirectMessageVO> selectMessagesBefore(@Param("conversationId") Long conversationId,
+                                               @Param("beforeId") Long beforeId,
+                                               @Param("limit") int limit);
 
     List<DirectMessageVO> selectRecentMessages(@Param("conversationId") Long conversationId,
                                                @Param("limit") int limit);

@@ -40,7 +40,7 @@
     </select>
 
     <!-- 投票 -->
-    <insert id="insertPoll" useGeneratedKeys="true" keyProperty="id">
+    <insert id="insertPoll">
         INSERT INTO post_poll (post_id, duration_h, ends_at)
         VALUES (#{postId}, #{durationH}, DATE_ADD(NOW(), INTERVAL #{durationH} HOUR))
     </insert>
@@ -60,6 +60,9 @@
     </insert>
     <select id="existsVote" resultType="int">
         SELECT COUNT(*) FROM poll_vote WHERE poll_id = #{pollId} AND user_id = #{userId}
+    </select>
+    <select id="isPollExpired" resultType="int">
+        SELECT COUNT(*) FROM post_poll WHERE id = #{pollId} AND ends_at &lt;= NOW()
     </select>
     <select id="selectPollMeta" resultType="java.util.Map">
         SELECT id, post_id AS postId, duration_h AS durationH,

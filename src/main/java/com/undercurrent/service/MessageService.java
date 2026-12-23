@@ -1,9 +1,11 @@
 package com.undercurrent.service;
 
 import com.undercurrent.common.BusinessException;
+import com.undercurrent.domain.Post;
 import com.undercurrent.dto.OpenConversationRequest;
 import com.undercurrent.dto.SendMessageRequest;
 import com.undercurrent.mapper.MessageMapper;
+import com.undercurrent.mapper.PostMapper;
 import com.undercurrent.mapper.TrackMapper;
 import com.undercurrent.mapper.UserMapper;
 import com.undercurrent.vo.ConversationVO;
@@ -20,9 +22,13 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class MessageService {
 
+    private static final int UNILATERAL_MESSAGE_LIMIT = 3;
+
     private final MessageMapper messageMapper;
     private final UserMapper userMapper;
     private final TrackMapper trackMapper;
+    private final PostMapper postMapper;
+    private final PostService postService;
 
     private static void requireUser(Long userId) {
         if (userId == null) {
@@ -75,12 +81,15 @@ public class MessageService {
         return messageMapper.selectConversationById(convId, userId);
     }
 
-    public List<DirectMessageVO> listMessages(Long userId, Long convId, Long afterId, int limit) {
+    public List<DirectMessageVO> listMessages(Long userId, Long convId, Long afterId, Long beforeId, int limit) {
         requireUser(userId);
         requirePeerInConversation(convId, userId);
         int safeLimit = Math.min(100, Math.max(1, limit));
         if (afterId != null && afterId > 0) {
             return messageMapper.selectMessagesAfter(convId, afterId, safeLimit);
+        }
+        if (beforeId != null && beforeId > 0) {
+            return messageMapper.selectMessagesBefore(convId, beforeId, safeLimit);
         }
         return messageMapper.selectRecentMessages(convId, safeLimit);
     }
@@ -92,10 +101,19 @@ public class MessageService {
         if (messageMapper.countBlockEitherWay(userId, peerId) > 0) {
             throw new BusinessException(403, "当前无法向该用户发送消息");
         }
+        boolean mutual = messageMapper.countFollow(userId, peerId) > 0
+                && messageMapper.countFollow(peerId, userId) > 0;
+        if (!mutual && messageMapper.countMessagesBySender(convId, peerId) == 0) {
+            int sentCount = messageMapper.countMessagesBySender(convId, userId);
+            if (sentCount >= UNILATERAL_MESSAGE_LIMIT) {
+                throw new BusinessException(403, "对方尚未回关，最多可发送 3 条消息，等待对方回复或互关后即可畅聊");
+            }
+        }
         String type = req.getMsgType() == null || req.getMsgType().isBlank() ? "text" : req.getMsgType().trim();
         String content = req.getContent() == null ? "" : req.getContent().trim();
         String mediaUrl = req.getMediaUrl() == null ? null : req.getMediaUrl().trim();
         Long trackId = req.getTrackId();
+        Long postId = req.getPostId();
 
         switch (type) {
             case "text" -> {
@@ -103,6 +121,7 @@ public class MessageService {
                 if (content.length() > 1000) throw new BusinessException(400, "消息最多 1000 字");
                 mediaUrl = null;
                 trackId = null;
+                postId = null;
             }
             case "image", "sticker" -> {
                 boolean safe = mediaUrl != null
@@ -111,12 +130,23 @@ public class MessageService {
                 if (!safe) throw new BusinessException(400, "无效的媒体路径");
                 content = "";
                 trackId = null;
+                postId = null;
             }
             case "track" -> {
                 if (trackId == null || trackMapper.selectLikesCount(trackId) == null) {
                     throw BusinessException.notFound("作品");
                 }
                 mediaUrl = null;
+                postId = null;
+                if (content.length() > 1000) content = content.substring(0, 1000);
+            }
+            case "post" -> {
+                Post target = postId == null ? null : postMapper.selectReplyMeta(postId);
+                if (!postService.canView(target, userId)) {
+                    throw BusinessException.notFound("帖子");
+                }
+                mediaUrl = null;
+                trackId = null;
                 if (content.length() > 1000) content = content.substring(0, 1000);
             }
             default -> throw new BusinessException(400, "不支持的消息类型: " + type);
@@ -129,7 +159,11 @@ public class MessageService {
         msg.setMsgType(type);
         msg.setMediaUrl(mediaUrl);
         msg.setTrackId(trackId);
+        msg.setPostId(postId);
         messageMapper.insertMessage(msg);
+        if ("post".equals(type) && postId != null) {
+            postMapper.addRepostCount(postId, 1);
+        }
         messageMapper.touchConversation(convId);
         return messageMapper.selectMessageById(msg.getId());
     }

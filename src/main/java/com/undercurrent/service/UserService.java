@@ -5,6 +5,7 @@ import com.undercurrent.domain.User;
 import com.undercurrent.domain.UserLink;
 import com.undercurrent.dto.UpdateProfileRequest;
 import com.undercurrent.dto.UserLinkRequest;
+import com.undercurrent.mapper.NotificationMapper;
 import com.undercurrent.mapper.UserLinkMapper;
 import com.undercurrent.mapper.UserMapper;
 import com.undercurrent.vo.UserLinkVO;
@@ -30,6 +31,7 @@ public class UserService {
 
     private final UserMapper userMapper;
     private final UserLinkMapper userLinkMapper;
+    private final NotificationMapper notificationMapper;
 
     @Value("${app.upload.dir:./uploads}")
     private String uploadDir;
@@ -126,7 +128,7 @@ public class UserService {
                 throw new BusinessException(400, "14 天内只能更改名字两次");
             }
         }
-        if (nickname != null || handleChanged) {
+        if (nickname != null || handleChanged || req.getBio() != null || req.getCity() != null) {
             // handle 只在真的变了时写入，避免重复覆盖
             userMapper.updateProfile(id, handleChanged ? handle : null, nickname, bio, city);
             if (nameChanged) {
@@ -325,6 +327,9 @@ public class UserService {
         if (targetId.equals(viewerId)) {
             throw new BusinessException(400, "不能关注自己");
         }
+        if (userMapper.existsBlockEither(viewerId, targetId) > 0) {
+            throw new BusinessException(403, "由于拉黑关系，无法关注该用户");
+        }
         boolean following = userMapper.existsFollow(viewerId, targetId) > 0;
         if (following) {
             userMapper.deleteFollow(viewerId, targetId);
@@ -334,6 +339,9 @@ public class UserService {
             userMapper.insertFollow(viewerId, targetId);
             userMapper.addFollowerCount(targetId, 1);
             userMapper.addFollowingCount(viewerId, 1);
+            UserProfileVO actor = userMapper.selectProfile(viewerId, null);
+            String href = actor != null && actor.getHandle() != null ? "/u/" + actor.getHandle() : "/me";
+            notificationMapper.insert(targetId, viewerId, "follow", "关注了你", href);
         }
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("followed", !following);
@@ -347,6 +355,96 @@ public class UserService {
             return List.of();
         }
         return userMapper.selectFolloweeIds(viewerId);
+    }
+
+    /** 拉黑用户：同时清理双向关注关系 */
+    @Transactional
+    public Map<String, Object> blockUser(Long targetId, Long viewerId) {
+        if (viewerId == null) {
+            throw new BusinessException(401, "请先登录");
+        }
+        if (targetId == null || targetId.equals(viewerId)) {
+            throw new BusinessException(400, "无法拉黑自己");
+        }
+        if (userMapper.selectProfile(targetId, viewerId) == null) {
+            throw BusinessException.notFound("用户");
+        }
+        userMapper.insertBlock(viewerId, targetId);
+        if (userMapper.deleteFollow(viewerId, targetId) > 0) {
+            userMapper.addFollowerCount(targetId, -1);
+            userMapper.addFollowingCount(viewerId, -1);
+        }
+        if (userMapper.deleteFollow(targetId, viewerId) > 0) {
+            userMapper.addFollowerCount(viewerId, -1);
+            userMapper.addFollowingCount(targetId, -1);
+        }
+        return Map.of("blocked", true);
+    }
+
+    @Transactional
+    public Map<String, Object> unblockUser(Long targetId, Long viewerId) {
+        if (viewerId == null) {
+            throw new BusinessException(401, "请先登录");
+        }
+        userMapper.deleteBlock(viewerId, targetId);
+        return Map.of("blocked", false);
+    }
+
+    public List<UserProfileVO> listBlocked(Long viewerId) {
+        if (viewerId == null) {
+            throw new BusinessException(401, "请先登录");
+        }
+        return userMapper.selectBlockedUsers(viewerId);
+    }
+
+    public Map<String, Boolean> getNotifyPrefs(Long userId) {
+        if (userId == null) {
+            throw new BusinessException(401, "请先登录");
+        }
+        String raw = userMapper.selectMutedNotify(userId);
+        String padded = "," + (raw == null ? "" : raw) + ",";
+        Map<String, Boolean> out = new LinkedHashMap<>();
+        out.put("like", !padded.contains(",like,"));
+        out.put("reply", !padded.contains(",reply,"));
+        out.put("follow", !padded.contains(",follow,"));
+        return out;
+    }
+
+    @Transactional
+    public Map<String, Boolean> updateNotifyPrefs(Long userId, Map<String, Boolean> body) {
+        if (userId == null) {
+            throw new BusinessException(401, "请先登录");
+        }
+        Map<String, Boolean> current = getNotifyPrefs(userId);
+        if (body != null) {
+            for (String k : List.of("like", "reply", "follow")) {
+                if (body.containsKey(k) && body.get(k) != null) {
+                    current.put(k, body.get(k));
+                }
+            }
+        }
+        List<String> muted = new java.util.ArrayList<>();
+        for (Map.Entry<String, Boolean> e : current.entrySet()) {
+            if (!Boolean.TRUE.equals(e.getValue())) muted.add(e.getKey());
+        }
+        userMapper.updateMutedNotify(userId, muted.isEmpty() ? null : String.join(",", muted));
+        return current;
+    }
+
+    @Transactional
+    public void deactivateAccount(Long userId, String password) {
+        if (userId == null) {
+            throw new BusinessException(401, "请先登录");
+        }
+        String hash = userMapper.selectPasswordHash(userId);
+        if (hash == null) {
+            throw BusinessException.notFound("用户");
+        }
+        if (password == null || password.isEmpty()
+                || !com.undercurrent.common.PasswordHasher.matches(password, hash)) {
+            throw new BusinessException(400, "当前密码不正确");
+        }
+        userMapper.deactivateUser(userId);
     }
 
     /** 新注册用户 / 没走过引导的老用户返回 true，前端据此先跳 /onboarding */

@@ -39,7 +39,7 @@ public class PostVO {
     private String place;
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private Long pollId;
-    /** 可见范围：public 公开 / private 私密 / blocked 屏蔽 */
+    /** 可见范围：public 公开 / followers 粉丝 / mutual 互关 / private 私密 / blocked 屏蔽 */
     private String visibility;
     /** 合作者用户 id */
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -53,6 +53,9 @@ public class PostVO {
     private Boolean hideCounts;
     private Boolean commentsDisabled;
     private String replyScope;
+    /** 详情接口返回：当前用户无法回复的原因（null 表示可回复） */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String replyBlockedReason;
     private Boolean shareThreads;
     private Boolean autoThreads;
     @JsonInclude(JsonInclude.Include.NON_NULL)
