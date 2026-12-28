@@ -13,7 +13,7 @@ public class CreatePostRequest {
     @NotBlank(message = "频道不能为空")
     private String channel;
 
-    @NotBlank(message = "正文不能为空")
+    /** 配文可留空（有图/视频即可发布），最多 5000 字 */
     @Size(max = 5000, message = "正文最多 5000 字")
     private String body;
 

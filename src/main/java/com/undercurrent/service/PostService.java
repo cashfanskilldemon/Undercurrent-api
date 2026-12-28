@@ -115,7 +115,7 @@ public class PostService {
         Post t = new Post();
         t.setAuthorId(authorId);
         t.setChannelId(channelId);
-        t.setBody(req.getBody());
+        t.setBody(req.getBody() == null ? "" : req.getBody());
         t.setPinned(false);
         t.setAttachmentKind(req.getAttachmentKind());
         t.setAttachmentTrackId(req.getAttachmentTrackId());
@@ -493,7 +493,32 @@ public class PostService {
         postMapper.deletePollByPost(postId);
         postMapper.clearDmPostRef(postId);
         postMapper.clearQuotedPostRef(postId);
+        postMapper.deleteRestrictsByPost(postId);
         postMapper.deletePost(postId, userId);
+    }
+
+    /** 限制/取消限制该条内容（降低投放权重） */
+    @Transactional
+    public Map<String, Object> toggleRestrict(Long postId, Long userId) {
+        if (userId == null) {
+            throw new BusinessException(401, "请先登录");
+        }
+        Post target = postMapper.selectReplyMeta(postId);
+        if (target == null) {
+            throw BusinessException.notFound("帖子");
+        }
+        boolean restricted = postMapper.existsRestrict(userId, postId) > 0;
+        if (restricted) {
+            postMapper.deleteRestrict(userId, postId);
+            postMapper.addRestrictCount(postId, -1);
+        } else {
+            postMapper.insertRestrict(userId, postId);
+            postMapper.addRestrictCount(postId, 1);
+        }
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("restricted", !restricted);
+        r.put("restrictCount", postMapper.selectRestrictCount(postId));
+        return r;
     }
 
     /** 收藏切换 */
