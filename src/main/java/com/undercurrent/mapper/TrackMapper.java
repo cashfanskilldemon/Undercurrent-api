@@ -15,6 +15,9 @@ public interface TrackMapper {
     List<TrackVO> selectList(@Param("genreId") Integer genreId,
                              @Param("keyword") String keyword,
                              @Param("artistId") Long artistId,
+                             @Param("following") boolean following,
+                             @Param("bpmMin") Integer bpmMin,
+                             @Param("bpmMax") Integer bpmMax,
                              @Param("sort") String sort,
                              @Param("viewerId") Long viewerId,
                              @Param("offset") int offset,
@@ -23,6 +26,9 @@ public interface TrackMapper {
     long countList(@Param("genreId") Integer genreId,
                    @Param("keyword") String keyword,
                    @Param("artistId") Long artistId,
+                   @Param("following") boolean following,
+                   @Param("bpmMin") Integer bpmMin,
+                   @Param("bpmMax") Integer bpmMax,
                    @Param("viewerId") Long viewerId);
 
     TrackVO selectDetail(@Param("id") Long id, @Param("viewerId") Long viewerId);
@@ -59,6 +65,10 @@ public interface TrackMapper {
     int clearPostAttachmentTrackRef(@Param("trackId") Long trackId);
 
     int clearPostMusicTrackRef(@Param("trackId") Long trackId);
+
+    List<TrackVO> selectLikedByUser(@Param("userId") Long userId, @Param("limit") int limit);
+
+    int deleteFromCollections(@Param("trackId") Long trackId);
 
     int deleteTrack(@Param("id") Long id, @Param("artistId") Long artistId);
 

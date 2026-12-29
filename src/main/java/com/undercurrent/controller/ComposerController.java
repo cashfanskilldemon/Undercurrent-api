@@ -1,6 +1,7 @@
 package com.undercurrent.controller;
 
 import com.undercurrent.common.ApiResponse;
+import com.undercurrent.common.BusinessException;
 import com.undercurrent.domain.Sticker;
 import com.undercurrent.dto.UploadImageRequest;
 import com.undercurrent.dto.VoteRequest;
@@ -21,14 +22,19 @@ public class ComposerController {
 
     /** 发帖配图上传，返回 /post-images/xxx.{jpg|png|gif|webp} */
     @PostMapping("/image")
-    public ApiResponse<Map<String, String>> uploadImage(@RequestBody UploadImageRequest req) {
+    public ApiResponse<Map<String, String>> uploadImage(
+            @RequestBody UploadImageRequest req,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        if (userId == null) throw new BusinessException(401, "请先登录");
         return ApiResponse.ok(Map.of("path", composerService.uploadImage(req, "post")));
     }
 
     /** 发帖视频上传（multipart 直传，≤100MB），返回 /post-videos/xxx.{mp4|webm|mov} */
     @PostMapping(value = "/video", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<Map<String, String>> uploadVideo(
-            @org.springframework.web.bind.annotation.RequestParam("file") org.springframework.web.multipart.MultipartFile file) {
+            @org.springframework.web.bind.annotation.RequestParam("file") org.springframework.web.multipart.MultipartFile file,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        if (userId == null) throw new BusinessException(401, "请先登录");
         return ApiResponse.ok(Map.of("path", composerService.uploadVideo(file)));
     }
 

@@ -31,6 +31,7 @@ public class AuthController {
     private final AuthService authService;
     private final UserService userService;
     private final TokenService tokenService;
+    private final com.undercurrent.service.UserSettingsService settingsService;
 
     /** dev 环境把验证码回传给前端方便联调，上线必须关掉 */
     @Value("${app.code.expose-code:true}")
@@ -41,17 +42,25 @@ public class AuthController {
      * 成功返回签名 token + 用户资料；后续请求带 {@code Authorization: Bearer <token>}。
      */
     @PostMapping("/login")
-    public ApiResponse<LoginVO> login(@Valid @RequestBody LoginRequest request) {
+    public ApiResponse<LoginVO> login(@Valid @RequestBody LoginRequest request,
+                                      jakarta.servlet.http.HttpServletRequest httpReq) {
         Long userId = authService.authenticate(request.getAccount(), request.getPassword());
-        return ApiResponse.ok(loginResult(userId));
+        return ApiResponse.ok(loginResult(userId, httpReq));
     }
 
     /** 注册：邮箱（需验证码）或账号，成功后直接返回 token */
     @PostMapping("/register")
-    public ApiResponse<LoginVO> register(@Valid @RequestBody RegisterRequest request) {
+    public ApiResponse<LoginVO> register(@Valid @RequestBody RegisterRequest request,
+                                         jakarta.servlet.http.HttpServletRequest httpReq) {
         Long userId = authService.register(request.getAccount(), request.getEmail(),
                 request.getPassword(), request.getNickname(), request.getEmailCode());
-        return ApiResponse.ok(loginResult(userId));
+        return ApiResponse.ok(loginResult(userId, httpReq));
+    }
+
+    @PostMapping("/logout")
+    public ApiResponse<Map<String, Object>> logout(jakarta.servlet.http.HttpServletRequest httpReq) {
+        settingsService.revokeByTokenId((String) httpReq.getAttribute("uc.tokenId"));
+        return ApiResponse.ok(Map.of("ok", true));
     }
 
     /** 发送邮箱验证码（注册 / 重置密码） */
@@ -106,9 +115,19 @@ public class AuthController {
         return data;
     }
 
-    private LoginVO loginResult(Long userId) {
+    private LoginVO loginResult(Long userId, jakarta.servlet.http.HttpServletRequest httpReq) {
+        TokenService.IssuedToken issued = tokenService.issueSession(userId);
+        try {
+            settingsService.createSession(
+                    userId,
+                    issued.tokenId(),
+                    httpReq.getHeader("User-Agent"),
+                    httpReq.getRemoteAddr());
+        } catch (Exception ignored) {
+            // 会话表异常不阻塞登录主流程
+        }
         LoginVO vo = new LoginVO();
-        vo.setToken(tokenService.issue(userId));
+        vo.setToken(issued.token());
         vo.setExpiresIn(tokenService.getTtlSeconds());
         vo.setUser(userService.detail(userId, userId));
         vo.setNeedsOnboarding(userService.needsOnboarding(userId));

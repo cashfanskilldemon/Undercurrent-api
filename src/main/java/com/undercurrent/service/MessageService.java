@@ -29,6 +29,7 @@ public class MessageService {
     private final TrackMapper trackMapper;
     private final PostMapper postMapper;
     private final PostService postService;
+    private final UserSettingsService settingsService;
 
     private static void requireUser(Long userId) {
         if (userId == null) {
@@ -50,7 +51,16 @@ public class MessageService {
 
     public List<ConversationVO> listConversations(Long userId) {
         requireUser(userId);
-        return messageMapper.selectConversations(userId);
+        List<ConversationVO> list = messageMapper.selectConversations(userId);
+        boolean myOnline = settingsService.showOnlineStatus(userId);
+        for (ConversationVO c : list) {
+            if (myOnline && c.getPeer() != null && settingsService.showOnlineStatus(c.getPeer().getId())) {
+                c.setPeerOnline(settingsService.isOnlineNow(c.getPeer().getId()));
+            } else {
+                c.setPeerOnline(null);
+            }
+        }
+        return list;
     }
 
     @Transactional
@@ -74,6 +84,7 @@ public class MessageService {
         if (messageMapper.countBlockEitherWay(userId, peerId) > 0) {
             throw new BusinessException(403, "当前无法与该用户发起私信");
         }
+        enforceDmScope(userId, peerId);
         long a = Math.min(userId, peerId);
         long b = Math.max(userId, peerId);
         messageMapper.insertConversationIgnore(a, b);
@@ -83,15 +94,39 @@ public class MessageService {
 
     public List<DirectMessageVO> listMessages(Long userId, Long convId, Long afterId, Long beforeId, int limit) {
         requireUser(userId);
-        requirePeerInConversation(convId, userId);
+        long peerId = requirePeerInConversation(convId, userId);
         int safeLimit = Math.min(100, Math.max(1, limit));
+        List<DirectMessageVO> msgs;
         if (afterId != null && afterId > 0) {
-            return messageMapper.selectMessagesAfter(convId, afterId, safeLimit);
+            msgs = messageMapper.selectMessagesAfter(convId, afterId, safeLimit);
+        } else if (beforeId != null && beforeId > 0) {
+            msgs = messageMapper.selectMessagesBefore(convId, beforeId, safeLimit);
+        } else {
+            msgs = messageMapper.selectRecentMessages(convId, safeLimit);
         }
-        if (beforeId != null && beforeId > 0) {
-            return messageMapper.selectMessagesBefore(convId, beforeId, safeLimit);
+        boolean allowReceipts = settingsService.showReadReceipts(userId) && settingsService.showReadReceipts(peerId);
+        if (!allowReceipts) {
+            for (DirectMessageVO m : msgs) {
+                if (userId.equals(m.getSenderId())) {
+                    m.setRead(false);
+                }
+            }
         }
-        return messageMapper.selectRecentMessages(convId, safeLimit);
+        return msgs;
+    }
+
+    private void enforceDmScope(Long senderId, Long peerId) {
+        String scope = settingsService.dmScope(peerId);
+        if ("none".equals(scope)) {
+            throw new BusinessException(403, "对方已关闭私信");
+        }
+        if ("mutual".equals(scope)) {
+            boolean mutual = messageMapper.countFollow(senderId, peerId) > 0
+                    && messageMapper.countFollow(peerId, senderId) > 0;
+            if (!mutual) {
+                throw new BusinessException(403, "对方仅接受互关好友的私信");
+            }
+        }
     }
 
     @Transactional
@@ -101,6 +136,7 @@ public class MessageService {
         if (messageMapper.countBlockEitherWay(userId, peerId) > 0) {
             throw new BusinessException(403, "当前无法向该用户发送消息");
         }
+        enforceDmScope(userId, peerId);
         boolean mutual = messageMapper.countFollow(userId, peerId) > 0
                 && messageMapper.countFollow(peerId, userId) > 0;
         if (!mutual && messageMapper.countMessagesBySender(convId, peerId) == 0) {
@@ -177,6 +213,7 @@ public class MessageService {
 
     public int unreadCount(Long userId) {
         requireUser(userId);
+        if (!settingsService.canNotify(userId, "dm")) return 0;
         return messageMapper.countUnread(userId);
     }
 }

@@ -28,6 +28,7 @@ public class AuthService {
     private final NotificationMapper notificationMapper;
     private final LoginAttemptService loginAttemptService;
     private final VerificationCodeService verificationCodeService;
+    private final UserSettingsService settingsService;
 
     /**
      * 校验账号密码，通过则返回用户 id。account 可以是 handle、邮箱或手机号。
@@ -203,7 +204,9 @@ public class AuthService {
         }
         String body = "用户 @" + user.getHandle() + " 申请重置密码，请人工处理";
         for (Long adminId : adminIds) {
-            notificationMapper.insert(adminId, user.getId(), "system", body, null);
+            if (settingsService.canNotify(adminId, "system")) {
+                notificationMapper.insert(adminId, user.getId(), "system", body, null);
+            }
         }
     }
 }

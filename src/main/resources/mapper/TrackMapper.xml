@@ -57,6 +57,20 @@
         <where>
             <if test="genreId != null">AND t.genre_id = #{genreId}</if>
             <if test="artistId != null">AND t.artist_id = #{artistId}</if>
+            <if test="following">
+                <choose>
+                    <when test="viewerId != null">
+                        AND (t.artist_id = #{viewerId}
+                             OR EXISTS(SELECT 1 FROM user_follow uf
+                                       WHERE uf.follower_id = #{viewerId} AND uf.followee_id = t.artist_id))
+                    </when>
+                    <otherwise>
+                        AND 1 = 0
+                    </otherwise>
+                </choose>
+            </if>
+            <if test="bpmMin != null">AND t.bpm &gt;= #{bpmMin}</if>
+            <if test="bpmMax != null">AND t.bpm &lt;= #{bpmMax}</if>
             <if test="keyword != null and keyword != ''">
                 AND (t.title LIKE CONCAT('%', #{keyword}, '%')
                      OR t.blurb LIKE CONCAT('%', #{keyword}, '%'))
@@ -171,6 +185,28 @@
         UPDATE post SET music_track_id = NULL WHERE music_track_id = #{trackId}
     </update>
 
+    <select id="selectLikedByUser" resultMap="TrackVOMap">
+        SELECT t.id, t.title, t.bpm, t.musical_key, t.duration_sec, t.plays,
+               t.likes_count, t.comments_count, t.cover, t.audio_path, t.audio_name, t.blurb, t.lyrics, t.spec_json, t.released_at,
+               g.name AS genre_name,
+               a.id AS artist_id, a.nickname AS artist_name, a.handle AS artist_handle,
+               a.avatar_hue AS artist_hue, a.avatar AS artist_avatar, a.city AS artist_city, a.role AS artist_role,
+               a.verified AS artist_verified, a.followers_count AS artist_followers,
+               (SELECT GROUP_CONCAT(tt.tag ORDER BY tt.tag) FROM track_tag tt WHERE tt.track_id = t.id) AS tags,
+               1 AS liked
+        FROM track_like lk
+        JOIN track t ON t.id = lk.track_id
+        JOIN app_user a ON a.id = t.artist_id
+        LEFT JOIN genre g ON g.id = t.genre_id
+        WHERE lk.user_id = #{userId}
+        ORDER BY lk.created_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <delete id="deleteFromCollections">
+        DELETE FROM collection_track WHERE track_id = #{trackId}
+    </delete>
+
     <delete id="deleteTrack">
         DELETE FROM track WHERE id = #{id} AND artist_id = #{artistId}
     </delete>
@@ -197,7 +233,7 @@
 
     <select id="selectComments" resultMap="TrackCommentVOMap">
         SELECT c.id, c.track_id, c.parent_id, c.at_sec, c.body, c.created_at,
-               (SELECT COUNT(*) FROM track_comment_reaction r WHERE r.comment_id = c.id AND r.kind = 'like') AS likes_count,
+               c.likes_count + (SELECT COUNT(*) FROM track_comment_reaction r WHERE r.comment_id = c.id AND r.kind = 'like') AS likes_count,
                (SELECT COUNT(*) FROM track_comment_reaction r WHERE r.comment_id = c.id AND r.kind = 'dislike') AS dislikes_count,
                (SELECT r.kind FROM track_comment_reaction r WHERE r.comment_id = c.id AND r.user_id = #{viewerId} LIMIT 1) AS my_reaction,
                u.id AS user_id, u.nickname AS user_name, u.handle AS user_handle,
@@ -216,7 +252,7 @@
 
     <select id="selectCommentById" resultMap="TrackCommentVOMap">
         SELECT c.id, c.track_id, c.parent_id, c.at_sec, c.body, c.created_at,
-               (SELECT COUNT(*) FROM track_comment_reaction r WHERE r.comment_id = c.id AND r.kind = 'like') AS likes_count,
+               c.likes_count + (SELECT COUNT(*) FROM track_comment_reaction r WHERE r.comment_id = c.id AND r.kind = 'like') AS likes_count,
                (SELECT COUNT(*) FROM track_comment_reaction r WHERE r.comment_id = c.id AND r.kind = 'dislike') AS dislikes_count,
                (SELECT r.kind FROM track_comment_reaction r WHERE r.comment_id = c.id AND r.user_id = #{viewerId} LIMIT 1) AS my_reaction,
                u.id AS user_id, u.nickname AS user_name, u.handle AS user_handle,

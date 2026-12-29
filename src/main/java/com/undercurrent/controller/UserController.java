@@ -168,6 +168,20 @@ public class UserController {
         return ApiResponse.ok(userService.unblockUser(id, userId));
     }
 
+    @PostMapping("/{id}/mute")
+    public ApiResponse<Map<String, Object>> mute(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        return ApiResponse.ok(userService.muteUser(id, userId));
+    }
+
+    @DeleteMapping("/{id}/mute")
+    public ApiResponse<Map<String, Object>> unmute(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        return ApiResponse.ok(userService.unmuteUser(id, userId));
+    }
+
     /** 通知偏好 */
     @GetMapping("/me/preferences")
     public ApiResponse<Map<String, Boolean>> getPreferences(

@@ -116,6 +116,13 @@ public class PostController {
         return ApiResponse.ok(postService.toggleSave(id, userId));
     }
 
+    /** 限制 / 取消限制（降低该条内容投放权重） */
+    @PostMapping("/{id}/restrict")
+    public ApiResponse<Map<String, Object>> restrict(@PathVariable Long id,
+                                                     @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        return ApiResponse.ok(postService.toggleRestrict(id, userId));
+    }
+
     private int normPage(int page) { return Math.max(1, page); }
 
     private int normSize(int size) { return Math.min(100, Math.max(1, size)); }

@@ -1,6 +1,7 @@
 package com.undercurrent.controller;
 
 import com.undercurrent.common.ApiResponse;
+import com.undercurrent.common.BusinessException;
 import com.undercurrent.common.PageResult;
 import com.undercurrent.dto.CreatePluginRequest;
 import com.undercurrent.service.PluginService;
@@ -65,14 +66,19 @@ public class PluginController {
 
     /** 封面图上传：base64 dataUrl，返回 /plugin-covers/xxx */
     @PostMapping("/upload-cover")
-    public ApiResponse<Map<String, String>> uploadCover(@RequestBody Map<String, String> req) {
+    public ApiResponse<Map<String, String>> uploadCover(
+            @RequestBody Map<String, String> req,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        if (userId == null) throw new BusinessException(401, "请先登录");
         return ApiResponse.ok(Map.of("path", pluginUploadService.uploadCover(req)));
     }
 
     /** 插件包 / 安装包上传：multipart，≤100MB，返回 path + fileName */
     @PostMapping(value = "/upload-file", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
     public ApiResponse<Map<String, String>> uploadFile(
-            @org.springframework.web.bind.annotation.RequestParam("file") org.springframework.web.multipart.MultipartFile file) {
+            @org.springframework.web.bind.annotation.RequestParam("file") org.springframework.web.multipart.MultipartFile file,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        if (userId == null) throw new BusinessException(401, "请先登录");
         return ApiResponse.ok(pluginUploadService.uploadPackage(file));
     }
 }

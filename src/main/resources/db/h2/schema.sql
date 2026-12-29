@@ -104,6 +104,7 @@ CREATE TABLE IF NOT EXISTS track_comment (
   parent_id  BIGINT UNSIGNED      NULL COMMENT '父评论 id',
   at_sec     INT UNSIGNED         NULL COMMENT '时间轴秒数，NULL 为普通评论',
   body       VARCHAR(500)    NOT NULL,
+  likes_count INT UNSIGNED   NOT NULL DEFAULT 0 COMMENT '基础/演示点赞计数，与反应表实时汇总',
   created_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY (track_id, created_at DESC)
@@ -230,8 +231,9 @@ CREATE TABLE IF NOT EXISTS post_like (
 
 CREATE TABLE IF NOT EXISTS post_save (
   user_id    BIGINT UNSIGNED NOT NULL,
-  post_id  BIGINT UNSIGNED NOT NULL,
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  post_id    BIGINT UNSIGNED NOT NULL,
+  folder_id  BIGINT UNSIGNED     NULL,
+  created_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (user_id, post_id),
   KEY (post_id)
 ) ENGINE=InnoDB COMMENT='帖子收藏';
@@ -455,6 +457,7 @@ ALTER TABLE direct_message ADD COLUMN IF NOT EXISTS media_url VARCHAR(255) NULL;
 ALTER TABLE direct_message ADD COLUMN IF NOT EXISTS track_id BIGINT UNSIGNED NULL;
 ALTER TABLE direct_message ADD COLUMN IF NOT EXISTS post_id BIGINT UNSIGNED NULL;
 ALTER TABLE track_comment ADD COLUMN IF NOT EXISTS parent_id BIGINT UNSIGNED NULL;
+ALTER TABLE track_comment ADD COLUMN IF NOT EXISTS likes_count INT UNSIGNED NOT NULL DEFAULT 0;
 ALTER TABLE app_user ADD COLUMN IF NOT EXISTS muted_notify VARCHAR(120) NULL;
 
 CREATE TABLE IF NOT EXISTS report (
@@ -469,4 +472,94 @@ CREATE TABLE IF NOT EXISTS report (
   PRIMARY KEY (id),
   KEY (target_type, target_id),
   KEY (reporter_id)
+);
+
+ALTER TABLE post ADD COLUMN IF NOT EXISTS restrict_count INT UNSIGNED NOT NULL DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS user_mute (
+  muter_id   BIGINT UNSIGNED NOT NULL,
+  muted_id   BIGINT UNSIGNED NOT NULL,
+  created_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (muter_id, muted_id),
+  KEY (muted_id)
+);
+
+CREATE TABLE IF NOT EXISTS post_restrict (
+  user_id    BIGINT UNSIGNED NOT NULL,
+  post_id    BIGINT UNSIGNED NOT NULL,
+  created_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, post_id),
+  KEY (post_id)
+);
+
+CREATE TABLE IF NOT EXISTS collection (
+  id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  owner_id    BIGINT UNSIGNED NOT NULL,
+  kind        VARCHAR(16)     NOT NULL DEFAULT 'playlist',
+  title       VARCHAR(80)     NOT NULL,
+  description VARCHAR(300)        NULL,
+  cover       VARCHAR(200)        NULL,
+  visibility  VARCHAR(16)     NOT NULL DEFAULT 'public',
+  created_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY (owner_id),
+  KEY (kind, visibility)
+);
+
+CREATE TABLE IF NOT EXISTS collection_track (
+  collection_id BIGINT UNSIGNED NOT NULL,
+  track_id      BIGINT UNSIGNED NOT NULL,
+  sort_order    INT             NOT NULL DEFAULT 0,
+  added_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (collection_id, track_id),
+  KEY (track_id)
+);
+
+CREATE TABLE IF NOT EXISTS collection_like (
+  collection_id BIGINT UNSIGNED NOT NULL,
+  user_id       BIGINT UNSIGNED NOT NULL,
+  created_at    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (collection_id, user_id),
+  KEY (user_id)
+);
+
+CREATE TABLE IF NOT EXISTS save_folder (
+  id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id    BIGINT UNSIGNED NOT NULL,
+  name       VARCHAR(40)     NOT NULL,
+  sort_order INT             NOT NULL DEFAULT 0,
+  created_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY (user_id)
+);
+
+CREATE TABLE IF NOT EXISTS user_settings (
+  user_id       BIGINT UNSIGNED NOT NULL,
+  settings_json TEXT            NOT NULL,
+  updated_at    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id)
+);
+
+CREATE TABLE IF NOT EXISTS user_session (
+  id             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id        BIGINT UNSIGNED NOT NULL,
+  token_id       VARCHAR(64)     NOT NULL,
+  browser        VARCHAR(64)     NOT NULL DEFAULT 'Web 浏览器',
+  os             VARCHAR(64)     NOT NULL DEFAULT '未知系统',
+  ip             VARCHAR(64)         NULL,
+  last_active_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  revoked        TINYINT(1)      NOT NULL DEFAULT 0,
+  created_at     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_session_token (token_id),
+  KEY idx_session_user (user_id)
+);
+
+CREATE TABLE IF NOT EXISTS follow_request (
+  requester_id BIGINT UNSIGNED NOT NULL,
+  target_id    BIGINT UNSIGNED NOT NULL,
+  created_at   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (requester_id, target_id),
+  KEY idx_fr_target (target_id)
 );

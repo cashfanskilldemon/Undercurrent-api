@@ -37,6 +37,7 @@ public class TokenAuthFilter extends OncePerRequestFilter {
     private static final String BEARER = "Bearer ";
 
     private final TokenService tokenService;
+    private final com.undercurrent.service.UserSettingsService settingsService;
 
     @Value("${app.auth.allow-header-fallback:false}")
     private boolean allowHeaderFallback;
@@ -48,12 +49,15 @@ public class TokenAuthFilter extends OncePerRequestFilter {
         String authorization = request.getHeader("Authorization");
 
         if (authorization != null && authorization.startsWith(BEARER)) {
-            Long userId = tokenService.verify(authorization.substring(BEARER.length()).trim());
-            if (userId == null) {
+            TokenService.VerifiedToken vt = tokenService.verifySession(authorization.substring(BEARER.length()).trim());
+            if (vt == null || !settingsService.verifyAndTouchSession(vt.tokenId())) {
                 unauthorized(request, response);
                 return;
             }
-            chain.doFilter(new UserIdRequest(request, String.valueOf(userId)), response);
+            if (vt.tokenId() != null) {
+                request.setAttribute("uc.tokenId", vt.tokenId());
+            }
+            chain.doFilter(new UserIdRequest(request, String.valueOf(vt.userId())), response);
             return;
         }
 

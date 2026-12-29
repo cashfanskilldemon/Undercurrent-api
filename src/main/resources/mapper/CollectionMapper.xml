@@ -1,0 +1,252 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.undercurrent.mapper.CollectionMapper">
+
+    <resultMap id="CollectionVOMap" type="com.undercurrent.vo.CollectionVO">
+        <id property="id" column="id"/>
+        <result property="kind" column="kind"/>
+        <result property="title" column="title"/>
+        <result property="description" column="description"/>
+        <result property="cover" column="cover"/>
+        <result property="visibility" column="visibility"/>
+        <result property="trackCount" column="track_count"/>
+        <result property="totalDuration" column="total_duration"/>
+        <result property="likesCount" column="likes_count"/>
+        <result property="liked" column="liked"/>
+        <result property="hasTrack" column="has_track"/>
+        <result property="covers" column="covers"
+                typeHandler="com.undercurrent.common.CsvListTypeHandler"/>
+        <result property="createdAt" column="created_at"/>
+        <association property="owner" javaType="com.undercurrent.vo.UserVO">
+            <id property="id" column="owner_id"/>
+            <result property="name" column="owner_name"/>
+            <result property="handle" column="owner_handle"/>
+            <result property="hue" column="owner_hue"/>
+            <result property="avatar" column="owner_avatar"/>
+            <result property="verified" column="owner_verified"/>
+        </association>
+    </resultMap>
+
+    <resultMap id="LikerVOMap" type="com.undercurrent.vo.UserVO">
+        <id property="id" column="id"/>
+        <result property="name" column="nickname"/>
+        <result property="handle" column="handle"/>
+        <result property="hue" column="avatar_hue"/>
+        <result property="avatar" column="avatar"/>
+        <result property="verified" column="verified"/>
+    </resultMap>
+
+    <sql id="baseColumns">
+        c.id, c.kind, c.title, c.description, c.cover, c.visibility, c.created_at,
+        (SELECT COUNT(*) FROM collection_track ct WHERE ct.collection_id = c.id) AS track_count,
+        (SELECT COALESCE(SUM(t.duration_sec), 0)
+         FROM collection_track ct
+         JOIN track t ON t.id = ct.track_id
+         WHERE ct.collection_id = c.id) AS total_duration,
+        (SELECT COUNT(*) FROM collection_like cl WHERE cl.collection_id = c.id) AS likes_count,
+        EXISTS(SELECT 1 FROM collection_like cl2 WHERE cl2.collection_id = c.id AND cl2.user_id = #{viewerId}) AS liked,
+        <choose>
+            <when test="trackId != null">
+                EXISTS(SELECT 1 FROM collection_track ct_h WHERE ct_h.collection_id = c.id AND ct_h.track_id = #{trackId}) AS has_track,
+            </when>
+            <otherwise>
+                NULL AS has_track,
+            </otherwise>
+        </choose>
+        (SELECT GROUP_CONCAT(t.cover ORDER BY ct.sort_order)
+         FROM collection_track ct
+         JOIN track t ON t.id = ct.track_id
+         WHERE ct.collection_id = c.id AND t.cover IS NOT NULL AND t.cover != '') AS covers,
+        u.id AS owner_id, u.nickname AS owner_name, u.handle AS owner_handle,
+        u.avatar_hue AS owner_hue, u.avatar AS owner_avatar, u.verified AS owner_verified
+    </sql>
+
+    <select id="selectList" resultMap="CollectionVOMap">
+        SELECT <include refid="baseColumns"/>
+        FROM collection c
+        JOIN app_user u ON u.id = c.owner_id
+        <where>
+            AND u.status = 1
+            <if test="kind != null and kind != ''">AND c.kind = #{kind}</if>
+            <choose>
+                <when test="saved and savedByUserId != null">
+                    AND EXISTS(SELECT 1 FROM collection_like cls
+                               WHERE cls.collection_id = c.id AND cls.user_id = #{savedByUserId})
+                    AND (c.visibility = 'public' OR (#{viewerId} IS NOT NULL AND c.owner_id = #{viewerId}))
+                </when>
+                <when test="mine">
+                    AND c.owner_id = #{viewerId}
+                </when>
+                <when test="ownerId != null">
+                    AND c.owner_id = #{ownerId}
+                    AND (c.visibility = 'public' OR (#{viewerId} IS NOT NULL AND c.owner_id = #{viewerId}))
+                </when>
+                <otherwise>
+                    AND (c.visibility = 'public' OR (#{viewerId} IS NOT NULL AND c.owner_id = #{viewerId}))
+                </otherwise>
+            </choose>
+            <if test="viewerId != null">
+                AND NOT EXISTS(SELECT 1 FROM user_block ub
+                               WHERE (ub.blocker_id = #{viewerId} AND ub.blocked_id = c.owner_id)
+                                  OR (ub.blocker_id = c.owner_id AND ub.blocked_id = #{viewerId}))
+            </if>
+        </where>
+        ORDER BY c.updated_at DESC, c.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectDetail" resultMap="CollectionVOMap">
+        SELECT c.id, c.kind, c.title, c.description, c.cover, c.visibility, c.created_at,
+               (SELECT COUNT(*) FROM collection_track ct WHERE ct.collection_id = c.id) AS track_count,
+               (SELECT COALESCE(SUM(t.duration_sec), 0)
+                FROM collection_track ct
+                JOIN track t ON t.id = ct.track_id
+                WHERE ct.collection_id = c.id) AS total_duration,
+               (SELECT COUNT(*) FROM collection_like cl WHERE cl.collection_id = c.id) AS likes_count,
+               EXISTS(SELECT 1 FROM collection_like cl2 WHERE cl2.collection_id = c.id AND cl2.user_id = #{viewerId}) AS liked,
+               NULL AS has_track,
+               (SELECT GROUP_CONCAT(t.cover ORDER BY ct.sort_order)
+                FROM collection_track ct
+                JOIN track t ON t.id = ct.track_id
+                WHERE ct.collection_id = c.id AND t.cover IS NOT NULL AND t.cover != '') AS covers,
+               u.id AS owner_id, u.nickname AS owner_name, u.handle AS owner_handle,
+               u.avatar_hue AS owner_hue, u.avatar AS owner_avatar, u.verified AS owner_verified
+        FROM collection c
+        JOIN app_user u ON u.id = c.owner_id
+        WHERE c.id = #{id}
+          AND u.status = 1
+          AND (c.visibility = 'public' OR (#{viewerId} IS NOT NULL AND c.owner_id = #{viewerId}))
+        <if test="viewerId != null">
+          AND NOT EXISTS(SELECT 1 FROM user_block ub
+                         WHERE (ub.blocker_id = #{viewerId} AND ub.blocked_id = c.owner_id)
+                            OR (ub.blocker_id = c.owner_id AND ub.blocked_id = #{viewerId}))
+        </if>
+    </select>
+
+    <select id="selectTracks" resultMap="com.undercurrent.mapper.TrackMapper.TrackVOMap">
+        SELECT t.id, t.title, t.bpm, t.musical_key, t.duration_sec, t.plays,
+               t.likes_count, t.comments_count, t.cover, t.audio_path, t.audio_name, t.blurb, t.lyrics, t.spec_json, t.released_at,
+               g.name AS genre_name,
+               a.id AS artist_id, a.nickname AS artist_name, a.handle AS artist_handle,
+               a.avatar_hue AS artist_hue, a.avatar AS artist_avatar, a.city AS artist_city, a.role AS artist_role,
+               a.verified AS artist_verified, a.followers_count AS artist_followers,
+               (SELECT GROUP_CONCAT(tt.tag ORDER BY tt.tag) FROM track_tag tt WHERE tt.track_id = t.id) AS tags,
+               EXISTS(SELECT 1 FROM track_like lk WHERE lk.track_id = t.id AND lk.user_id = #{viewerId}) AS liked
+        FROM collection_track ct
+        JOIN track t ON t.id = ct.track_id
+        JOIN app_user a ON a.id = t.artist_id
+        LEFT JOIN genre g ON g.id = t.genre_id
+        WHERE ct.collection_id = #{collectionId}
+        ORDER BY ct.sort_order ASC, ct.added_at ASC
+    </select>
+
+    <select id="selectLikers" resultMap="LikerVOMap">
+        SELECT u.id, u.nickname, u.handle, u.avatar_hue, u.avatar, u.verified
+        FROM collection_like cl
+        JOIN app_user u ON u.id = cl.user_id
+        WHERE cl.collection_id = #{collectionId}
+          AND u.status = 1
+        ORDER BY cl.created_at DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectMoreByOwner" resultMap="CollectionVOMap">
+        SELECT c.id, c.kind, c.title, c.description, c.cover, c.visibility, c.created_at,
+               (SELECT COUNT(*) FROM collection_track ct WHERE ct.collection_id = c.id) AS track_count,
+               (SELECT COALESCE(SUM(t.duration_sec), 0)
+                FROM collection_track ct
+                JOIN track t ON t.id = ct.track_id
+                WHERE ct.collection_id = c.id) AS total_duration,
+               (SELECT COUNT(*) FROM collection_like cl WHERE cl.collection_id = c.id) AS likes_count,
+               EXISTS(SELECT 1 FROM collection_like cl2 WHERE cl2.collection_id = c.id AND cl2.user_id = #{viewerId}) AS liked,
+               NULL AS has_track,
+               (SELECT GROUP_CONCAT(t.cover ORDER BY ct.sort_order)
+                FROM collection_track ct
+                JOIN track t ON t.id = ct.track_id
+                WHERE ct.collection_id = c.id AND t.cover IS NOT NULL AND t.cover != '') AS covers,
+               u.id AS owner_id, u.nickname AS owner_name, u.handle AS owner_handle,
+               u.avatar_hue AS owner_hue, u.avatar AS owner_avatar, u.verified AS owner_verified
+        FROM collection c
+        JOIN app_user u ON u.id = c.owner_id
+        WHERE c.owner_id = #{ownerId}
+          AND c.id != #{excludeId}
+          AND u.status = 1
+          AND (c.visibility = 'public' OR (#{viewerId} IS NOT NULL AND c.owner_id = #{viewerId}))
+        ORDER BY c.updated_at DESC, c.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <insert id="insert">
+        INSERT INTO collection (owner_id, kind, title, description, cover, visibility)
+        VALUES (#{ownerId}, #{kind}, #{title}, #{description}, #{cover}, #{visibility})
+    </insert>
+
+    <update id="updateByOwner">
+        UPDATE collection
+        SET kind = #{kind},
+            title = #{title},
+            description = #{description},
+            cover = #{cover},
+            visibility = #{visibility}
+        WHERE id = #{id} AND owner_id = #{ownerId}
+    </update>
+
+    <select id="selectLatestId" resultType="long">
+        SELECT id FROM collection WHERE owner_id = #{ownerId} ORDER BY id DESC LIMIT 1
+    </select>
+
+    <select id="selectOwnerId" resultType="long">
+        SELECT owner_id FROM collection WHERE id = #{id}
+    </select>
+
+    <delete id="deleteTracksByCollection">
+        DELETE FROM collection_track WHERE collection_id = #{collectionId}
+    </delete>
+
+    <delete id="deleteLikesByCollection">
+        DELETE FROM collection_like WHERE collection_id = #{collectionId}
+    </delete>
+
+    <delete id="deleteByOwner">
+        DELETE FROM collection WHERE id = #{id} AND owner_id = #{ownerId}
+    </delete>
+
+    <select id="nextSortOrder" resultType="int">
+        SELECT COALESCE(MAX(sort_order), 0) + 1 FROM collection_track WHERE collection_id = #{collectionId}
+    </select>
+
+    <insert id="insertTrack">
+        INSERT IGNORE INTO collection_track (collection_id, track_id, sort_order)
+        VALUES (#{collectionId}, #{trackId}, #{sortOrder})
+    </insert>
+
+    <delete id="deleteTrack">
+        DELETE FROM collection_track WHERE collection_id = #{collectionId} AND track_id = #{trackId}
+    </delete>
+
+    <select id="countTracks" resultType="int">
+        SELECT COUNT(*) FROM collection_track WHERE collection_id = #{collectionId}
+    </select>
+
+    <update id="touchUpdatedAt">
+        UPDATE collection SET updated_at = CURRENT_TIMESTAMP WHERE id = #{collectionId}
+    </update>
+
+    <select id="existsLike" resultType="int">
+        SELECT COUNT(*) FROM collection_like WHERE collection_id = #{collectionId} AND user_id = #{userId}
+    </select>
+
+    <insert id="insertLike">
+        INSERT IGNORE INTO collection_like (collection_id, user_id)
+        VALUES (#{collectionId}, #{userId})
+    </insert>
+
+    <delete id="deleteLike">
+        DELETE FROM collection_like WHERE collection_id = #{collectionId} AND user_id = #{userId}
+    </delete>
+
+    <select id="countLikes" resultType="int">
+        SELECT COUNT(*) FROM collection_like WHERE collection_id = #{collectionId}
+    </select>
+</mapper>

@@ -35,6 +35,8 @@
         <result property="pollId" column="poll_id"/>
         <result property="liked" column="liked"/>
         <result property="saved" column="saved"/>
+        <result property="restricted" column="restricted"/>
+        <result property="authorMuted" column="author_muted"/>
         <result property="tags" column="tags"
                 typeHandler="com.undercurrent.common.CsvListTypeHandler"/>
         <association property="quotedPost" javaType="com.undercurrent.vo.PostVO$QuotedPost"
@@ -86,6 +88,8 @@
         (SELECT GROUP_CONCAT(tt.tag ORDER BY tt.tag) FROM post_tag tt WHERE tt.post_id = t.id) AS tags,
         EXISTS(SELECT 1 FROM post_like lk WHERE lk.post_id = t.id AND lk.user_id = #{viewerId}) AS liked,
         EXISTS(SELECT 1 FROM post_save sv WHERE sv.post_id = t.id AND sv.user_id = #{viewerId}) AS saved,
+        EXISTS(SELECT 1 FROM post_restrict pr WHERE pr.post_id = t.id AND pr.user_id = #{viewerId}) AS restricted,
+        EXISTS(SELECT 1 FROM user_mute um WHERE um.muter_id = #{viewerId} AND um.muted_id = t.author_id) AS author_muted,
         tr.title AS att_title, tr.cover AS att_cover,
         tr.duration_sec AS att_duration, tr.bpm AS att_bpm
     </sql>
@@ -150,6 +154,10 @@
                                WHERE (ub.blocker_id = #{viewerId} AND ub.blocked_id = t.author_id)
                                   OR (ub.blocker_id = t.author_id AND ub.blocked_id = #{viewerId}))
             </if>
+            <if test="viewerId != null and authorId == null">
+                AND NOT EXISTS(SELECT 1 FROM user_mute um
+                               WHERE um.muter_id = #{viewerId} AND um.muted_id = t.author_id)
+            </if>
         </where>
     </sql>
 
@@ -157,7 +165,15 @@
         SELECT <include refid="baseColumns"/>
         <include refid="baseFrom"/>
         <include refid="listWhere"/>
-        ORDER BY t.pinned DESC, t.created_at DESC
+        ORDER BY
+        <if test="viewerId != null">
+            CASE WHEN EXISTS(SELECT 1 FROM post_restrict pr
+                             WHERE pr.post_id = t.id AND pr.user_id = #{viewerId}) THEN 1 ELSE 0 END ASC,
+        </if>
+        CASE WHEN COALESCE(t.restrict_count, 0) &gt; 0 THEN 1 ELSE 0 END ASC,
+        t.pinned DESC,
+        COALESCE(t.restrict_count, 0) ASC,
+        t.created_at DESC
         LIMIT #{offset}, #{size}
     </select>
 
@@ -343,6 +359,30 @@
     <update id="clearQuotedPostRef">
         UPDATE post SET quoted_post_id = NULL WHERE quoted_post_id = #{postId}
     </update>
+
+    <delete id="deleteRestrictsByPost">
+        DELETE FROM post_restrict WHERE post_id = #{postId}
+    </delete>
+
+    <insert id="insertRestrict">
+        INSERT IGNORE INTO post_restrict (user_id, post_id) VALUES (#{userId}, #{postId})
+    </insert>
+
+    <delete id="deleteRestrict">
+        DELETE FROM post_restrict WHERE user_id = #{userId} AND post_id = #{postId}
+    </delete>
+
+    <select id="existsRestrict" resultType="int">
+        SELECT COUNT(*) FROM post_restrict WHERE user_id = #{userId} AND post_id = #{postId}
+    </select>
+
+    <update id="addRestrictCount">
+        UPDATE post SET restrict_count = GREATEST(0, COALESCE(restrict_count, 0) + #{delta}) WHERE id = #{id}
+    </update>
+
+    <select id="selectRestrictCount" resultType="int">
+        SELECT COALESCE(restrict_count, 0) FROM post WHERE id = #{id}
+    </select>
 
     <delete id="deletePost">
         DELETE FROM post WHERE id = #{id} AND author_id = #{authorId}

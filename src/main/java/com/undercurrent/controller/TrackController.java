@@ -27,19 +27,29 @@ public class TrackController {
 
     /**
      * 作品列表
-     * GET /api/tracks?genre=Boom Bap&sort=latest|plays|likes&page=1&size=20
+     * GET /api/tracks?genre=Boom Bap&sort=latest|plays|likes&following=false&bpmMin=90&bpmMax=120&page=1&size=20
      */
     @GetMapping
     public ApiResponse<PageResult<TrackVO>> list(
             @RequestParam(required = false) String genre,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Long artistId,
+            @RequestParam(required = false, defaultValue = "false") boolean following,
+            @RequestParam(required = false) Integer bpmMin,
+            @RequestParam(required = false) Integer bpmMax,
             @RequestParam(defaultValue = "latest") String sort,
             @RequestParam(defaultValue = "1") int page,
             @RequestParam(defaultValue = "20") int size,
             @RequestHeader(value = "X-User-Id", required = false) Long userId) {
-        return ApiResponse.ok(trackService.list(genre, keyword, artistId, sort, userId,
+        return ApiResponse.ok(trackService.list(genre, keyword, artistId, following, bpmMin, bpmMax, sort, userId,
                 Math.max(1, page), Math.min(100, Math.max(1, size))));
+    }
+
+    @GetMapping("/liked")
+    public ApiResponse<List<TrackVO>> liked(
+            @RequestParam(defaultValue = "50") int limit,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        return ApiResponse.ok(trackService.likedByUser(userId, Math.min(100, Math.max(1, limit))));
     }
 
     @GetMapping("/{id}")

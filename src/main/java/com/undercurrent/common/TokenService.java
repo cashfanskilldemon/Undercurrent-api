@@ -8,6 +8,7 @@ import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Base64;
+import java.util.UUID;
 
 /**
  * 无状态登录凭证：HMAC-SHA256 签名的 {@code base64url(uid.exp).base64url(签名)}。
@@ -37,16 +38,29 @@ public class TokenService {
         return ttlSeconds;
     }
 
-    /** 签发：payload 里带用户 id 和过期时间戳 */
+    public record IssuedToken(String token, String tokenId) {}
+    public record VerifiedToken(Long userId, String tokenId) {}
+
+    /** 签发：payload 里带用户 id、过期时间戳与会话 id（jti），支持单设备踢出 */
     public String issue(Long userId) {
+        return issueSession(userId).token();
+    }
+
+    public IssuedToken issueSession(Long userId) {
         long exp = System.currentTimeMillis() / 1000 + ttlSeconds;
-        String payload = userId + "." + exp;
+        String tokenId = UUID.randomUUID().toString().replace("-", "");
+        String payload = userId + "." + exp + "." + tokenId;
         String encoded = ENCODER.encodeToString(payload.getBytes(StandardCharsets.UTF_8));
-        return encoded + "." + ENCODER.encodeToString(sign(encoded));
+        return new IssuedToken(encoded + "." + ENCODER.encodeToString(sign(encoded)), tokenId);
     }
 
     /** 校验并解出用户 id；签名不对 / 过期 / 格式错都返回 null */
     public Long verify(String token) {
+        VerifiedToken vt = verifySession(token);
+        return vt == null ? null : vt.userId();
+    }
+
+    public VerifiedToken verifySession(String token) {
         if (token == null || token.isEmpty()) {
             return null;
         }
@@ -61,14 +75,14 @@ public class TokenService {
                 return null;
             }
             String[] parts = new String(DECODER.decode(encoded), StandardCharsets.UTF_8).split("\\.");
-            if (parts.length != 2) {
+            if (parts.length != 2 && parts.length != 3) {
                 return null;
             }
             long exp = Long.parseLong(parts[1]);
             if (exp * 1000 <= System.currentTimeMillis()) {
                 return null;
             }
-            return Long.parseLong(parts[0]);
+            return new VerifiedToken(Long.parseLong(parts[0]), parts.length == 3 ? parts[2] : null);
         } catch (RuntimeException e) {
             return null;
         }

@@ -32,6 +32,7 @@ public class UserService {
     private final UserMapper userMapper;
     private final UserLinkMapper userLinkMapper;
     private final NotificationMapper notificationMapper;
+    private final UserSettingsService settingsService;
 
     @Value("${app.upload.dir:./uploads}")
     private String uploadDir;
@@ -40,7 +41,10 @@ public class UserService {
     private static final Set<String> ALLOWED_TYPES = Set.of("image/jpeg", "image/png", "image/webp", "image/gif");
 
     public List<UserProfileVO> suggested(Long viewerId, String keyword, int limit) {
-        return userMapper.selectSuggested(viewerId, keyword, Math.min(50, Math.max(1, limit)));
+        return userMapper.selectSuggested(viewerId, keyword, Math.min(50, Math.max(1, limit)))
+                .stream()
+                .filter(u -> (viewerId != null && viewerId.equals(u.getId())) || settingsService.allowDiscovery(u.getId()))
+                .toList();
     }
 
     /** 合作者 / 不可见名单候选：最近聊天优先，其次关注，再按粉丝数 */
@@ -50,16 +54,25 @@ public class UserService {
 
     /** 推荐关注：按喜欢的风格 / 艺人重叠度排序 */
     public List<UserProfileVO> recommended(Long viewerId, int limit) {
-        return userMapper.selectRecommended(viewerId, Math.min(20, Math.max(1, limit)));
+        return userMapper.selectRecommended(viewerId, Math.min(20, Math.max(1, limit)))
+                .stream()
+                .filter(u -> (viewerId != null && viewerId.equals(u.getId())) || settingsService.allowDiscovery(u.getId()))
+                .toList();
     }
 
     /** 粉丝列表（谁关注了他） */
     public List<UserProfileVO> followers(Long userId, Long viewerId, String keyword, int limit) {
+        if ((viewerId == null || !viewerId.equals(userId)) && settingsService.hideFollowLists(userId)) {
+            return List.of();
+        }
         return userMapper.selectFollowers(userId, viewerId, keyword, Math.min(100, Math.max(1, limit)));
     }
 
     /** 关注列表（他关注了谁） */
     public List<UserProfileVO> following(Long userId, Long viewerId, String keyword, int limit) {
+        if ((viewerId == null || !viewerId.equals(userId)) && settingsService.hideFollowLists(userId)) {
+            return List.of();
+        }
         return userMapper.selectFollowing(userId, viewerId, keyword, Math.min(100, Math.max(1, limit)));
     }
 
@@ -331,20 +344,37 @@ public class UserService {
             throw new BusinessException(403, "由于拉黑关系，无法关注该用户");
         }
         boolean following = userMapper.existsFollow(viewerId, targetId) > 0;
+        Map<String, Object> r = new LinkedHashMap<>();
         if (following) {
             userMapper.deleteFollow(viewerId, targetId);
             userMapper.addFollowerCount(targetId, -1);
             userMapper.addFollowingCount(viewerId, -1);
+            r.put("followed", false);
+            r.put("requested", false);
+        } else if (settingsService.isPrivateAccount(targetId)) {
+            if (settingsService.hasFollowRequest(viewerId, targetId)) {
+                settingsService.deleteFollowRequest(viewerId, targetId);
+                r.put("requested", false);
+            } else {
+                settingsService.upsertFollowRequest(viewerId, targetId);
+                r.put("requested", true);
+                if (settingsService.canNotify(targetId, "follow")) {
+                    notificationMapper.insert(targetId, viewerId, "follow", "申请关注你，请前往设置审核", "/settings");
+                }
+            }
+            r.put("followed", false);
         } else {
             userMapper.insertFollow(viewerId, targetId);
             userMapper.addFollowerCount(targetId, 1);
             userMapper.addFollowingCount(viewerId, 1);
-            UserProfileVO actor = userMapper.selectProfile(viewerId, null);
-            String href = actor != null && actor.getHandle() != null ? "/u/" + actor.getHandle() : "/me";
-            notificationMapper.insert(targetId, viewerId, "follow", "关注了你", href);
+            if (settingsService.canNotify(targetId, "follow")) {
+                UserProfileVO actor = userMapper.selectProfile(viewerId, null);
+                String href = actor != null && actor.getHandle() != null ? "/u/" + actor.getHandle() : "/me";
+                notificationMapper.insert(targetId, viewerId, "follow", "关注了你", href);
+            }
+            r.put("followed", true);
+            r.put("requested", false);
         }
-        Map<String, Object> r = new LinkedHashMap<>();
-        r.put("followed", !following);
         UserProfileVO fresh = userMapper.selectProfile(targetId, viewerId);
         r.put("followers", fresh != null ? fresh.getFollowers() : 0);
         return r;
@@ -388,6 +418,28 @@ public class UserService {
         }
         userMapper.deleteBlock(viewerId, targetId);
         return Map.of("blocked", false);
+    }
+
+    /** 不看他：单向从信息流与日常中屏蔽，不解除关注 */
+    @Transactional
+    public Map<String, Object> muteUser(Long targetId, Long viewerId) {
+        if (viewerId == null) {
+            throw new BusinessException(401, "请先登录");
+        }
+        if (targetId == null || targetId.equals(viewerId)) {
+            throw new BusinessException(400, "无法对自己执行此操作");
+        }
+        userMapper.insertMute(viewerId, targetId);
+        return Map.of("muted", true);
+    }
+
+    @Transactional
+    public Map<String, Object> unmuteUser(Long targetId, Long viewerId) {
+        if (viewerId == null) {
+            throw new BusinessException(401, "请先登录");
+        }
+        userMapper.deleteMute(viewerId, targetId);
+        return Map.of("muted", false);
     }
 
     public List<UserProfileVO> listBlocked(Long viewerId) {

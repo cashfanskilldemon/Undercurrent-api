@@ -27,8 +27,15 @@ public class TrackService {
     private final MetaMapper metaMapper;
     private final NotificationMapper notificationMapper;
     private final UserMapper userMapper;
+    private final UserSettingsService settingsService;
 
     public PageResult<TrackVO> list(String genre, String keyword, Long artistId, String sort,
+                                    Long viewerId, int page, int size) {
+        return list(genre, keyword, artistId, false, null, null, sort, viewerId, page, size);
+    }
+
+    public PageResult<TrackVO> list(String genre, String keyword, Long artistId, boolean following,
+                                    Integer bpmMin, Integer bpmMax, String sort,
                                     Long viewerId, int page, int size) {
         Integer genreId = null;
         if (genre != null && !genre.isBlank() && !"全部".equals(genre)) {
@@ -38,9 +45,16 @@ public class TrackService {
             }
         }
         int offset = Math.max(0, (page - 1) * size);
-        List<TrackVO> rows = trackMapper.selectList(genreId, keyword, artistId, sort, viewerId, offset, size);
-        long total = trackMapper.countList(genreId, keyword, artistId, viewerId);
+        List<TrackVO> rows = trackMapper.selectList(genreId, keyword, artistId, following, bpmMin, bpmMax, sort, viewerId, offset, size);
+        long total = trackMapper.countList(genreId, keyword, artistId, following, bpmMin, bpmMax, viewerId);
         return PageResult.of(rows, total, page, size);
+    }
+
+    public List<TrackVO> likedByUser(Long userId, int limit) {
+        if (userId == null) {
+            return List.of();
+        }
+        return trackMapper.selectLikedByUser(userId, limit);
     }
 
     public TrackVO detail(Long id, Long viewerId) {
@@ -121,7 +135,7 @@ public class TrackService {
         } else {
             trackMapper.insertLike(userId, trackId);
             trackMapper.addLikeCount(trackId, 1);
-            if (artistId != null && !artistId.equals(userId)) {
+            if (artistId != null && !artistId.equals(userId) && settingsService.canNotify(artistId, "like")) {
                 String title = trackMapper.selectTitle(trackId);
                 notificationMapper.insert(artistId, userId, "like",
                         "赞了你的作品「" + (title == null ? "" : title) + "」", "/track/" + trackId);
@@ -160,7 +174,7 @@ public class TrackService {
         }
         trackMapper.insertComment(trackId, userId, req.getParentId(), req.getAtSec(), req.getBody().trim());
         trackMapper.addCommentsCount(trackId, 1);
-        if (artistId != null && !artistId.equals(userId)) {
+        if (artistId != null && !artistId.equals(userId) && settingsService.canNotify(artistId, "reply")) {
             String preview = req.getBody().trim();
             if (preview.length() > 36) preview = preview.substring(0, 36) + "…";
             notificationMapper.insert(artistId, userId, "reply", preview, "/track/" + trackId);
@@ -263,6 +277,7 @@ public class TrackService {
         trackMapper.clearDmTrackRef(id);
         trackMapper.clearPostAttachmentTrackRef(id);
         trackMapper.clearPostMusicTrackRef(id);
+        trackMapper.deleteFromCollections(id);
         trackMapper.deleteTrack(id, userId);
     }
 

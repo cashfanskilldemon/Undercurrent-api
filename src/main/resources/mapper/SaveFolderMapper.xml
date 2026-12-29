@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.undercurrent.mapper.SaveFolderMapper">
+
+    <resultMap id="SaveFolderVOMap" type="com.undercurrent.vo.SaveFolderVO">
+        <id property="id" column="id"/>
+        <result property="name" column="name"/>
+        <result property="count" column="item_count"/>
+        <result property="sortOrder" column="sort_order"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <select id="selectFolders" resultMap="SaveFolderVOMap">
+        SELECT f.id, f.name, f.sort_order, f.created_at,
+               (SELECT COUNT(*) FROM post_save ps
+                WHERE ps.user_id = f.user_id AND ps.folder_id = f.id) AS item_count
+        FROM save_folder f
+        WHERE f.user_id = #{userId}
+        ORDER BY f.sort_order ASC, f.id ASC
+    </select>
+
+    <select id="countDefault" resultType="int">
+        SELECT COUNT(*) FROM post_save
+        WHERE user_id = #{userId} AND folder_id IS NULL
+    </select>
+
+    <select id="countByUser" resultType="int">
+        SELECT COUNT(*) FROM save_folder WHERE user_id = #{userId}
+    </select>
+
+    <select id="existsName" resultType="int">
+        SELECT COUNT(*) FROM save_folder
+        WHERE user_id = #{userId}
+          AND LOWER(name) = LOWER(#{name})
+          <if test="excludeId != null">AND id != #{excludeId}</if>
+    </select>
+
+    <select id="selectOwnerId" resultType="long">
+        SELECT user_id FROM save_folder WHERE id = #{id}
+    </select>
+
+    <insert id="insert">
+        INSERT INTO save_folder (user_id, name, sort_order)
+        VALUES (#{userId}, #{name}, #{sortOrder})
+    </insert>
+
+    <select id="selectLatestId" resultType="long">
+        SELECT id FROM save_folder WHERE user_id = #{userId} ORDER BY id DESC LIMIT 1
+    </select>
+
+    <select id="selectById" resultMap="SaveFolderVOMap">
+        SELECT f.id, f.name, f.sort_order, f.created_at,
+               (SELECT COUNT(*) FROM post_save ps
+                WHERE ps.user_id = f.user_id AND ps.folder_id = f.id) AS item_count
+        FROM save_folder f
+        WHERE f.id = #{id} AND f.user_id = #{userId}
+    </select>
+
+    <update id="rename">
+        UPDATE save_folder SET name = #{name}
+        WHERE id = #{id} AND user_id = #{userId}
+    </update>
+
+    <update id="clearFolderRefs">
+        UPDATE post_save SET folder_id = NULL
+        WHERE user_id = #{userId} AND folder_id = #{folderId}
+    </update>
+
+    <delete id="deleteByOwner">
+        DELETE FROM save_folder WHERE id = #{id} AND user_id = #{userId}
+    </delete>
+
+    <insert id="upsertSaveFolder">
+        INSERT IGNORE INTO post_save (user_id, post_id, folder_id)
+        VALUES (#{userId}, #{postId}, #{folderId})
+    </insert>
+
+    <update id="updateSaveFolder">
+        UPDATE post_save SET folder_id = #{folderId}
+        WHERE user_id = #{userId} AND post_id = #{postId}
+    </update>
+
+    <select id="selectPostsByFolder" resultMap="com.undercurrent.mapper.PostMapper.ThreadVOMap">
+        SELECT <include refid="com.undercurrent.mapper.PostMapper.baseColumns"/>
+        <include refid="com.undercurrent.mapper.PostMapper.baseFrom"/>
+        JOIN post_save ps_f ON ps_f.post_id = t.id AND ps_f.user_id = #{viewerId}
+        <where>
+            <choose>
+                <when test="folderId == null or folderId == 0">
+                    AND ps_f.folder_id IS NULL
+                </when>
+                <otherwise>
+                    AND ps_f.folder_id = #{folderId}
+                </otherwise>
+            </choose>
+            AND (t.scheduled_at IS NULL
+                 OR t.scheduled_at &lt;= NOW()
+                 OR t.author_id = #{viewerId})
+            <include refid="com.undercurrent.mapper.PostMapper.visibilityWhere"/>
+            AND (t.author_id = #{viewerId}
+                 OR CONCAT(',', COALESCE(t.hidden_from, ''), ',') NOT LIKE CONCAT('%,', #{viewerId}, ',%'))
+            AND NOT EXISTS(SELECT 1 FROM user_block ub
+                           WHERE (ub.blocker_id = #{viewerId} AND ub.blocked_id = t.author_id)
+                              OR (ub.blocker_id = t.author_id AND ub.blocked_id = #{viewerId}))
+        </where>
+        ORDER BY ps_f.created_at DESC, t.id DESC
+        LIMIT #{limit}
+    </select>
+</mapper>

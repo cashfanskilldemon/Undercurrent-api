@@ -45,6 +45,8 @@
           AND NOT EXISTS(SELECT 1 FROM user_block ub
                          WHERE (ub.blocker_id = #{viewerId} AND ub.blocked_id = s.user_id)
                             OR (ub.blocker_id = s.user_id AND ub.blocked_id = #{viewerId}))
+          AND NOT EXISTS(SELECT 1 FROM user_mute um
+                         WHERE um.muter_id = #{viewerId} AND um.muted_id = s.user_id)
         </if>
         ORDER BY s.created_at DESC, s.id DESC
         LIMIT #{limit}

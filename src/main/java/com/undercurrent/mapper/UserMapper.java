@@ -120,7 +120,15 @@ public interface UserMapper {
 
     int deleteBlock(@Param("blockerId") Long blockerId, @Param("blockedId") Long blockedId);
 
+    int insertMute(@Param("muterId") Long muterId, @Param("mutedId") Long mutedId);
+
+    int deleteMute(@Param("muterId") Long muterId, @Param("mutedId") Long mutedId);
+
     List<UserProfileVO> selectBlockedUsers(@Param("blockerId") Long blockerId);
+
+    List<UserProfileVO> selectMutedUsers(@Param("muterId") Long muterId);
+
+    List<com.undercurrent.vo.PostVO> selectRestrictedPosts(@Param("viewerId") Long viewerId);
 
     /** 通知偏好（静音类型 CSV） */
     String selectMutedNotify(@Param("id") Long id);

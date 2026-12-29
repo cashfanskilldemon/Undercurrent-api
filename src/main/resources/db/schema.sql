@@ -115,6 +115,7 @@ CREATE TABLE track_comment (
   parent_id  BIGINT UNSIGNED      NULL COMMENT '父评论 id',
   at_sec     INT UNSIGNED         NULL COMMENT '时间轴秒数，NULL 为普通评论',
   body       VARCHAR(500)    NOT NULL,
+  likes_count INT UNSIGNED   NOT NULL DEFAULT 0 COMMENT '基础/演示点赞计数，与反应表实时汇总',
   created_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY idx_track_time (track_id, created_at DESC)
@@ -183,6 +184,7 @@ CREATE TABLE post (
   likes_count         INT UNSIGNED    NOT NULL DEFAULT 0,
   reposts_count       INT UNSIGNED    NOT NULL DEFAULT 0,
   replies_count       INT UNSIGNED    NOT NULL DEFAULT 0,
+  restrict_count      INT UNSIGNED    NOT NULL DEFAULT 0 COMMENT '被限制次数（降权投放）',
   pinned              TINYINT(1)      NOT NULL DEFAULT 0,
   attachment_kind     VARCHAR(20)          NULL COMMENT 'track / plugin，NULL 表示无附件',
   attachment_track_id BIGINT UNSIGNED      NULL,
@@ -249,10 +251,12 @@ CREATE TABLE post_like (
 DROP TABLE IF EXISTS post_save;
 CREATE TABLE post_save (
   user_id    BIGINT UNSIGNED NOT NULL,
-  post_id  BIGINT UNSIGNED NOT NULL,
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  post_id    BIGINT UNSIGNED NOT NULL,
+  folder_id  BIGINT UNSIGNED     NULL COMMENT '收藏分类ID，NULL 为默认收藏夹',
+  created_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (user_id, post_id),
-  KEY idx_post (post_id)
+  KEY idx_post (post_id),
+  KEY idx_user_folder (user_id, folder_id)
 ) ENGINE=InnoDB COMMENT='帖子收藏';
 
 DROP TABLE IF EXISTS track_like;
@@ -468,3 +472,106 @@ CREATE TABLE report (
   KEY idx_report_target (target_type, target_id),
   KEY idx_report_reporter (reporter_id)
 ) ENGINE=InnoDB COMMENT='社区举报';
+
+-- ------------------------------------------------------------
+-- 17. 不看他（单向屏蔽信息流）& 内容限制（降权投放）
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS user_mute;
+CREATE TABLE user_mute (
+  muter_id   BIGINT UNSIGNED NOT NULL,
+  muted_id   BIGINT UNSIGNED NOT NULL,
+  created_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (muter_id, muted_id),
+  KEY idx_muted (muted_id)
+) ENGINE=InnoDB COMMENT='不看该用户的动态';
+
+DROP TABLE IF EXISTS post_restrict;
+CREATE TABLE post_restrict (
+  user_id    BIGINT UNSIGNED NOT NULL,
+  post_id    BIGINT UNSIGNED NOT NULL,
+  created_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, post_id),
+  KEY idx_post (post_id)
+) ENGINE=InnoDB COMMENT='限制该条内容减少投放权重';
+
+-- ------------------------------------------------------------
+-- 18. 专辑 / EP 与社区歌单（统一模型）
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS collection;
+CREATE TABLE collection (
+  id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  owner_id    BIGINT UNSIGNED NOT NULL,
+  kind        VARCHAR(16)     NOT NULL DEFAULT 'playlist' COMMENT 'album / playlist',
+  title       VARCHAR(80)     NOT NULL,
+  description VARCHAR(300)        NULL,
+  cover       VARCHAR(200)        NULL,
+  visibility  VARCHAR(16)     NOT NULL DEFAULT 'public' COMMENT 'public / private',
+  created_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_col_owner (owner_id),
+  KEY idx_col_kind_vis (kind, visibility)
+) ENGINE=InnoDB COMMENT='专辑/EP与歌单';
+
+DROP TABLE IF EXISTS collection_track;
+CREATE TABLE collection_track (
+  collection_id BIGINT UNSIGNED NOT NULL,
+  track_id      BIGINT UNSIGNED NOT NULL,
+  sort_order    INT             NOT NULL DEFAULT 0,
+  added_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (collection_id, track_id),
+  KEY idx_ct_track (track_id)
+) ENGINE=InnoDB COMMENT='合集曲目';
+
+DROP TABLE IF EXISTS collection_like;
+CREATE TABLE collection_like (
+  collection_id BIGINT UNSIGNED NOT NULL,
+  user_id       BIGINT UNSIGNED NOT NULL,
+  created_at    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (collection_id, user_id),
+  KEY idx_cl_user (user_id)
+) ENGINE=InnoDB COMMENT='合集点赞/收藏';
+
+DROP TABLE IF EXISTS save_folder;
+CREATE TABLE save_folder (
+  id         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id    BIGINT UNSIGNED NOT NULL,
+  name       VARCHAR(40)     NOT NULL,
+  sort_order INT             NOT NULL DEFAULT 0,
+  created_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_sf_user (user_id)
+) ENGINE=InnoDB COMMENT='帖子收藏分类夹';
+
+DROP TABLE IF EXISTS user_settings;
+CREATE TABLE user_settings (
+  user_id       BIGINT UNSIGNED NOT NULL,
+  settings_json TEXT            NOT NULL,
+  updated_at    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id)
+) ENGINE=InnoDB COMMENT='用户设置中心扩展偏好（JSON）';
+
+DROP TABLE IF EXISTS user_session;
+CREATE TABLE user_session (
+  id             BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id        BIGINT UNSIGNED NOT NULL,
+  token_id       VARCHAR(64)     NOT NULL,
+  browser        VARCHAR(64)     NOT NULL DEFAULT 'Web 浏览器',
+  os             VARCHAR(64)     NOT NULL DEFAULT '未知系统',
+  ip             VARCHAR(64)         NULL,
+  last_active_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  revoked        TINYINT(1)      NOT NULL DEFAULT 0,
+  created_at     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_session_token (token_id),
+  KEY idx_session_user (user_id)
+) ENGINE=InnoDB COMMENT='用户活跃登录会话';
+
+DROP TABLE IF EXISTS follow_request;
+CREATE TABLE follow_request (
+  requester_id BIGINT UNSIGNED NOT NULL,
+  target_id    BIGINT UNSIGNED NOT NULL,
+  created_at   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (requester_id, target_id),
+  KEY idx_fr_target (target_id)
+) ENGINE=InnoDB COMMENT='私密账号关注申请';

@@ -64,6 +64,8 @@ public class PostVO {
     /** 当前登录用户是否点过赞 / 收藏，未登录恒为 false */
     private Boolean liked;
     private Boolean saved;
+    private Boolean restricted;
+    private Boolean authorMuted;
     /** 详情接口才带，列表为空 */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private List<ReplyVO> replies;

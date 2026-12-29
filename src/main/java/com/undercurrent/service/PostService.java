@@ -35,6 +35,7 @@ public class PostService {
     private final UserMapper userMapper;
     private final NotificationMapper notificationMapper;
     private final ComposerService composerService;
+    private final UserSettingsService settingsService;
 
     /** 频道名或 slug 解析成 id；「全部」或空返回 null 表示不过滤 */
     private Integer resolveChannel(String channel) {
@@ -70,6 +71,9 @@ public class PostService {
         List<PostVO> rows = postMapper.selectList(channelId, keyword, tag, authorId,
                 viewerId, onlyFollowing, offset, size);
         long total = postMapper.countList(channelId, keyword, tag, authorId, viewerId, onlyFollowing);
+        if (authorId == null && viewerId != null) {
+            rows = settingsService.filterPostsForViewer(viewerId, rows);
+        }
         return PageResult.of(rows, total, page, size);
     }
 
@@ -137,13 +141,18 @@ public class PostService {
         if (!vids.isEmpty()) {
             t.setVideos(String.join(",", vids));
         }
+        Post quotedPost = null;
         if (req.getQuotedPostId() != null) {
             Post quoted = postMapper.selectReplyMeta(req.getQuotedPostId());
             if (quoted != null) {
                 if (!canView(quoted, authorId)) {
                     throw BusinessException.notFound("引用的帖子");
                 }
+                if (!authorId.equals(quoted.getAuthorId()) && !settingsService.allowRepost(quoted.getAuthorId())) {
+                    throw new BusinessException(403, "对方已关闭转发与引用");
+                }
                 checkInteractionScope(quoted, authorId, "引用");
+                quotedPost = quoted;
             }
         }
         t.setQuotedPostId(req.getQuotedPostId());
@@ -184,7 +193,28 @@ public class PostService {
         if (req.getPoll() != null) {
             composerService.createPoll(t.getId(), req.getPoll());
         }
+        if (quotedPost != null && !authorId.equals(quotedPost.getAuthorId())
+                && settingsService.canNotify(quotedPost.getAuthorId(), "repost")) {
+            notificationMapper.insert(quotedPost.getAuthorId(), authorId, "repost",
+                    "引用转发了你的帖子", "/post/" + t.getId());
+        }
+        notifyMentions(t.getBody(), authorId, "/post/" + t.getId());
         return detail(t.getId(), authorId);
+    }
+
+    private void notifyMentions(String body, Long actorId, String href) {
+        if (body == null || body.isBlank()) return;
+        java.util.regex.Matcher m = Pattern.compile("@([A-Za-z0-9._-]{2,32})").matcher(body);
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        while (m.find() && seen.size() < 5) {
+            String handle = m.group(1);
+            if (!seen.add(handle.toLowerCase(java.util.Locale.ROOT))) continue;
+            UserProfileVO target = userMapper.selectByHandle(handle, actorId);
+            if (target != null && !actorId.equals(target.getId())
+                    && settingsService.canNotify(target.getId(), "mention")) {
+                notificationMapper.insert(target.getId(), actorId, "mention", "在帖子中提到了你", href);
+            }
+        }
     }
 
     /** 解析定时发布时间：兼容 2026-12-03T10:00、带秒、带时区（ISO）三种；解析失败按立即发布 */
@@ -229,7 +259,7 @@ public class PostService {
         } else {
             postMapper.insertLike(userId, postId);
             postMapper.addLikeCount(postId, 1);
-            if (!target.getAuthorId().equals(userId)) {
+            if (!target.getAuthorId().equals(userId) && settingsService.canNotify(target.getAuthorId(), "like")) {
                 String preview = target.getBody() == null ? "赞了你的帖子"
                         : "赞了你的帖子「" + (target.getBody().length() > 24 ? target.getBody().substring(0, 24) + "…" : target.getBody()) + "」";
                 notificationMapper.insert(target.getAuthorId(), userId, "like", preview, "/post/" + postId);
@@ -357,7 +387,7 @@ public class PostService {
         postMapper.insertReply(r);
         postMapper.addReplyCount(postId, 1);
 
-        if (!target.getAuthorId().equals(userId)) {
+        if (!target.getAuthorId().equals(userId) && settingsService.canNotify(target.getAuthorId(), "reply")) {
             String preview = r.getBody().length() > 40 ? r.getBody().substring(0, 40) + "…" : r.getBody();
             notificationMapper.insert(target.getAuthorId(), userId, "reply", preview, "/post/" + postId);
         }
@@ -384,7 +414,7 @@ public class PostService {
         } else {
             postMapper.insertReplyLike(userId, replyId);
             postMapper.addReplyLikeCount(replyId, 1);
-            if (!target.getAuthorId().equals(userId)) {
+            if (!target.getAuthorId().equals(userId) && settingsService.canNotify(target.getAuthorId(), "like")) {
                 String preview = target.getBody() == null ? "赞了你的回复"
                         : "赞了你的回复「" + (target.getBody().length() > 24 ? target.getBody().substring(0, 24) + "…" : target.getBody()) + "」";
                 notificationMapper.insert(target.getAuthorId(), userId, "like", preview, "/post/" + postId);

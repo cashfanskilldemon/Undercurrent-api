@@ -79,6 +79,18 @@ public interface PostMapper {
 
     int clearQuotedPostRef(@Param("postId") Long postId);
 
+    int deleteRestrictsByPost(@Param("postId") Long postId);
+
+    int insertRestrict(@Param("userId") Long userId, @Param("postId") Long postId);
+
+    int deleteRestrict(@Param("userId") Long userId, @Param("postId") Long postId);
+
+    int existsRestrict(@Param("userId") Long userId, @Param("postId") Long postId);
+
+    int addRestrictCount(@Param("id") Long id, @Param("delta") int delta);
+
+    Integer selectRestrictCount(@Param("id") Long id);
+
     int deletePost(@Param("id") Long id, @Param("authorId") Long authorId);
 
     /** 点赞数增减，delta 为 +1 / -1 */
