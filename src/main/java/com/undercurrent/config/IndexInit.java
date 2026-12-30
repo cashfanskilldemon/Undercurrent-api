@@ -25,7 +25,7 @@ public class IndexInit implements ApplicationRunner {
                 "CREATE INDEX idx_rv_user_recent ON rating_vote (target_type, user_id, updated_at DESC)",
                 "CREATE INDEX idx_rc_target_hot ON rating_comment (target_type, target_id, likes_count DESC, id DESC)",
                 "CREATE INDEX idx_rc_parent ON rating_comment (parent_id)",
-                "CREATE INDEX idx_post_entry_pin_time ON post (entry_type, is_pinned DESC, created_at DESC)",
+                "CREATE INDEX idx_post_entry_pin_time ON post (entry_type, pinned DESC, created_at DESC)",
                 "CREATE INDEX idx_story_created ON story (created_at DESC)",
                 "CREATE INDEX idx_tcr_comment_kind ON track_comment_reaction (comment_id, kind)",
                 "CREATE INDEX idx_dm_track ON direct_message (track_id)",
