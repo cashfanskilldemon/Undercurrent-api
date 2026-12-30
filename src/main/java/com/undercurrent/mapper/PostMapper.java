@@ -12,8 +12,9 @@ import java.util.List;
 @Mapper
 public interface PostMapper {
 
-    /** 列表：支持按频道、关键词、标签过滤；viewerId 用于标记 liked/saved 与关注流 */
+    /** 列表：支持按频道、所属模块（home/discussion）、关键词、标签过滤；viewerId 用于标记 liked/saved 与关注流 */
     List<PostVO> selectList(@Param("channelId") Integer channelId,
+                              @Param("entryType") String entryType,
                               @Param("keyword") String keyword,
                               @Param("tag") String tag,
                               @Param("authorId") Long authorId,
@@ -23,6 +24,7 @@ public interface PostMapper {
                               @Param("size") int size);
 
     long countList(@Param("channelId") Integer channelId,
+                   @Param("entryType") String entryType,
                    @Param("keyword") String keyword,
                    @Param("tag") String tag,
                    @Param("authorId") Long authorId,

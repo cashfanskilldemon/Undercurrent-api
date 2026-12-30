@@ -13,6 +13,8 @@ public class UserProfileVO {
     private Integer hue;
     /** 头像图片路径，如 /avatars/11.jpg；null 表示前端用 hue 色块占位 */
     private String avatar;
+    /** 主页背景图路径，如 /banners/11.jpg；null 表示无背景 */
+    private String banner;
     private String city;
     private String role;
     private String bio;

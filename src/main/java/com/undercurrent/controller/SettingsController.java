@@ -138,7 +138,7 @@ public class SettingsController {
         out.put("exportedAt", LocalDateTime.now().toString());
         out.put("profile", userMapper.selectProfile(userId, userId));
         out.put("links", userService.listLinks(userId, userId));
-        out.put("posts", postMapper.selectList(null, null, null, userId, userId, false, 0, 200));
+        out.put("posts", postMapper.selectList(null, null, null, null, userId, userId, false, 0, 200));
         out.put("following", userMapper.selectFollowing(userId, userId, null, 200));
         out.put("mutedUsers", userMapper.selectMutedUsers(userId));
         out.put("blockedUsers", userMapper.selectBlockedUsers(userId));

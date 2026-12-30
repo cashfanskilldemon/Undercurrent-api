@@ -2,11 +2,14 @@ package com.undercurrent.service;
 
 import com.undercurrent.common.BusinessException;
 import com.undercurrent.domain.PollOption;
+import com.undercurrent.domain.Post;
 import com.undercurrent.domain.Sticker;
 import com.undercurrent.dto.CreatePollRequest;
 import com.undercurrent.dto.UploadImageRequest;
 import com.undercurrent.dto.VoteRequest;
 import com.undercurrent.mapper.ComposerMapper;
+import com.undercurrent.mapper.NotificationMapper;
+import com.undercurrent.mapper.PostMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -33,6 +36,9 @@ import java.util.UUID;
 public class ComposerService {
 
     private final ComposerMapper composerMapper;
+    private final PostMapper postMapper;
+    private final NotificationMapper notificationMapper;
+    private final UserSettingsService settingsService;
 
     @Value("${app.upload.dir:./uploads}")
     private String uploadDir;
@@ -132,8 +138,7 @@ public class ComposerService {
         return "/post-videos/" + name;
     }
 
-    /** 上传表情到公共库，返回落库记录 */
-    @Transactional
+    /** 上传表情到公共库（图片解码与落盘不在事务内占数据库连接） */
     public Sticker uploadSticker(UploadImageRequest req, Long userId) {
         if (userId == null) {
             throw new BusinessException(401, "请先登录");
@@ -236,5 +241,21 @@ public class ComposerService {
             throw new BusinessException(400, "无效的投票选项");
         }
         composerMapper.insertVote(pollId, optionId, userId);
+
+        String href = "/post/" + postId;
+        Post post = postMapper.selectReplyMeta(postId);
+        Long authorId = post != null ? post.getAuthorId() : null;
+        if (authorId != null && !authorId.equals(userId)
+                && settingsService.canNotify(authorId, "poll")
+                && notificationMapper.existsUnreadByTypeHref(authorId, "poll", href) == 0) {
+            notificationMapper.insert(authorId, userId, "poll", "参与了你的投票", href);
+        }
+        for (Long voterId : composerMapper.selectPollVoters(pollId, userId, 50)) {
+            if (voterId == null || voterId.equals(authorId)) continue;
+            if (settingsService.canNotify(voterId, "poll")
+                    && notificationMapper.existsUnreadByTypeHref(voterId, "poll", href) == 0) {
+                notificationMapper.insert(voterId, userId, "poll", "也在你参与的投票中投了一票", href);
+            }
+        }
     }
 }

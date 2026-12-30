@@ -5,6 +5,7 @@ import com.undercurrent.domain.Post;
 import com.undercurrent.dto.OpenConversationRequest;
 import com.undercurrent.dto.SendMessageRequest;
 import com.undercurrent.mapper.MessageMapper;
+import com.undercurrent.mapper.NotificationMapper;
 import com.undercurrent.mapper.PostMapper;
 import com.undercurrent.mapper.TrackMapper;
 import com.undercurrent.mapper.UserMapper;
@@ -29,6 +30,7 @@ public class MessageService {
     private final TrackMapper trackMapper;
     private final PostMapper postMapper;
     private final PostService postService;
+    private final NotificationMapper notificationMapper;
     private final UserSettingsService settingsService;
 
     private static void requireUser(Long userId) {
@@ -52,13 +54,28 @@ public class MessageService {
     public List<ConversationVO> listConversations(Long userId) {
         requireUser(userId);
         List<ConversationVO> list = messageMapper.selectConversations(userId);
-        boolean myOnline = settingsService.showOnlineStatus(userId);
+        if (list.isEmpty()) return list;
+        if (!settingsService.showOnlineStatus(userId)) {
+            for (ConversationVO c : list) c.setPeerOnline(null);
+            return list;
+        }
+        java.util.Set<Long> peerIds = new java.util.HashSet<>();
         for (ConversationVO c : list) {
-            if (myOnline && c.getPeer() != null && settingsService.showOnlineStatus(c.getPeer().getId())) {
-                c.setPeerOnline(settingsService.isOnlineNow(c.getPeer().getId()));
-            } else {
-                c.setPeerOnline(null);
+            if (c.getPeer() != null && c.getPeer().getId() != null) peerIds.add(c.getPeer().getId());
+        }
+        Map<Long, Map<String, Object>> peerSettings = settingsService.loadMergedBatch(peerIds);
+        java.util.Set<Long> visiblePeers = new java.util.HashSet<>();
+        for (Long pid : peerIds) {
+            Map<String, Object> s = peerSettings.get(pid);
+            Object privacy = s == null ? null : s.get("privacy");
+            if (!(privacy instanceof Map<?, ?> p && Boolean.FALSE.equals(p.get("showOnlineStatus")))) {
+                visiblePeers.add(pid);
             }
+        }
+        java.util.Set<Long> online = settingsService.onlineUserIds(visiblePeers);
+        for (ConversationVO c : list) {
+            Long pid = c.getPeer() == null ? null : c.getPeer().getId();
+            c.setPeerOnline(pid != null && visiblePeers.contains(pid) ? online.contains(pid) : null);
         }
         return list;
     }
@@ -150,6 +167,7 @@ public class MessageService {
         String mediaUrl = req.getMediaUrl() == null ? null : req.getMediaUrl().trim();
         Long trackId = req.getTrackId();
         Long postId = req.getPostId();
+        Post forwardedPost = null;
 
         switch (type) {
             case "text" -> {
@@ -181,6 +199,7 @@ public class MessageService {
                 if (!postService.canView(target, userId)) {
                     throw BusinessException.notFound("帖子");
                 }
+                forwardedPost = target;
                 mediaUrl = null;
                 trackId = null;
                 if (content.length() > 1000) content = content.substring(0, 1000);
@@ -199,6 +218,12 @@ public class MessageService {
         messageMapper.insertMessage(msg);
         if ("post".equals(type) && postId != null) {
             postMapper.addRepostCount(postId, 1);
+            if (forwardedPost != null && forwardedPost.getAuthorId() != null
+                    && !userId.equals(forwardedPost.getAuthorId())
+                    && settingsService.canNotify(forwardedPost.getAuthorId(), "repost")) {
+                notificationMapper.insert(forwardedPost.getAuthorId(), userId, "repost",
+                        "转发了你的帖子", "/post/" + postId);
+            }
         }
         messageMapper.touchConversation(convId);
         return messageMapper.selectMessageById(msg.getId());

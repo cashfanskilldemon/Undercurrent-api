@@ -15,6 +15,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.Enumeration;
+import java.util.Set;
 
 /**
  * 把 {@code Authorization: Bearer <token>} 解出来的用户 id 注入成 X-User-Id，
@@ -35,6 +36,15 @@ public class TokenAuthFilter extends OncePerRequestFilter {
 
     private static final String HEADER = "X-User-Id";
     private static final String BEARER = "Bearer ";
+    private static final Set<String> PUBLIC_API_PATHS = Set.of(
+            "/api/auth/login",
+            "/api/auth/register",
+            "/api/auth/email-code",
+            "/api/auth/sms-code",
+            "/api/auth/reset-password",
+            "/api/auth/forgot-password",
+            "/api/auth/logout"
+    );
 
     private final TokenService tokenService;
     private final com.undercurrent.service.UserSettingsService settingsService;
@@ -46,12 +56,17 @@ public class TokenAuthFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request,
                                     HttpServletResponse response,
                                     FilterChain chain) throws ServletException, IOException {
+        if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {
+            chain.doFilter(request, response);
+            return;
+        }
+
         String authorization = request.getHeader("Authorization");
 
         if (authorization != null && authorization.startsWith(BEARER)) {
             TokenService.VerifiedToken vt = tokenService.verifySession(authorization.substring(BEARER.length()).trim());
             if (vt == null || !settingsService.verifyAndTouchSession(vt.tokenId())) {
-                unauthorized(request, response);
+                unauthorized(request, response, "登录已过期，请重新登录");
                 return;
             }
             if (vt.tokenId() != null) {
@@ -61,10 +76,23 @@ public class TokenAuthFilter extends OncePerRequestFilter {
             return;
         }
 
+        String ctx = request.getContextPath();
+        String uri = request.getRequestURI();
+        String path = (ctx != null && !ctx.isEmpty() && uri.startsWith(ctx))
+                ? uri.substring(ctx.length())
+                : uri;
+        String fallbackUser = allowHeaderFallback ? request.getHeader(HEADER) : null;
+        boolean hasFallback = fallbackUser != null && !fallbackUser.isBlank();
+
+        if (path.startsWith("/api/") && !PUBLIC_API_PATHS.contains(path) && !hasFallback) {
+            unauthorized(request, response, "请先登录");
+            return;
+        }
+
         chain.doFilter(new UserIdRequest(request, allowHeaderFallback ? null : ""), response);
     }
 
-    private void unauthorized(HttpServletRequest request, HttpServletResponse response) throws IOException {
+    private void unauthorized(HttpServletRequest request, HttpServletResponse response, String message) throws IOException {
         // Filter 在 CORS 处理之前，手动补 CORS 头，否则浏览器把 401 当成 Failed to fetch
         String origin = request.getHeader("Origin");
         if (origin != null && (origin.startsWith("http://localhost:") || origin.startsWith("http://127.0.0.1:"))) {
@@ -74,7 +102,7 @@ public class TokenAuthFilter extends OncePerRequestFilter {
         }
         response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
         response.setContentType("application/json;charset=UTF-8");
-        response.getWriter().write("{\"code\":401,\"message\":\"登录已过期，请重新登录\"}");
+        response.getWriter().write("{\"code\":401,\"message\":\"" + message + "\"}");
     }
 
     /**

@@ -106,6 +106,23 @@ public class UserController {
         return ApiResponse.ok(userService.removeAvatar(id, userId));
     }
 
+    /** 上传主页背景图（JSON base64，仅本人） */
+    @PostMapping("/{id}/banner")
+    public ApiResponse<UserProfileVO> uploadBanner(
+            @PathVariable Long id,
+            @RequestBody com.undercurrent.dto.AvatarUploadRequest req,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        return ApiResponse.ok(userService.uploadBanner(id, req, userId));
+    }
+
+    /** 移除主页背景图 */
+    @DeleteMapping("/{id}/banner")
+    public ApiResponse<UserProfileVO> removeBanner(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        return ApiResponse.ok(userService.removeBanner(id, userId));
+    }
+
     /** 编辑自己的资料：昵称 / 简介 / 城市（仅本人） */
     @PutMapping("/{id}")
     public ApiResponse<UserProfileVO> update(

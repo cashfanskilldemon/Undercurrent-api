@@ -10,6 +10,8 @@ public class Post {
     private Long id;
     private Long authorId;
     private Integer channelId;
+    /** 所属模块：home 主页动态 / discussion 讨论话题 */
+    private String entryType;
     private String body;
     private Integer likesCount;
     private Integer repostsCount;

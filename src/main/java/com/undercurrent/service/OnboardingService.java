@@ -1,5 +1,6 @@
 package com.undercurrent.service;
 
+import com.undercurrent.common.BoundedTtlCache;
 import com.undercurrent.common.BusinessException;
 import com.undercurrent.domain.User;
 import com.undercurrent.dto.OnboardingRequest;
@@ -59,6 +60,24 @@ public class OnboardingService {
     private final MetaMapper metaMapper;
     private final ArtistMapper artistMapper;
 
+    private record CatalogCache(
+            List<String> genres,
+            List<OnboardingVO.GenreGroupVO> genreGroups,
+            List<ArtistVO> artists
+    ) {}
+    private final BoundedTtlCache<String, CatalogCache> catalogCache = new BoundedTtlCache<>(2);
+
+    private CatalogCache loadCatalog() {
+        CatalogCache hit = catalogCache.get("onboarding");
+        if (hit != null) return hit;
+        CatalogCache fresh = new CatalogCache(
+                metaMapper.selectGenres(),
+                groupGenres(),
+                pickArtists(artistMapper.selectForOnboarding(ARTISTS_PER_CATEGORY)));
+        catalogCache.put("onboarding", fresh, 5 * 60_000L);
+        return fresh;
+    }
+
     /** 引导页所需数据：可选项 + 已选内容 + 是否还需要引导 */
     public OnboardingVO load(Long userId) {
         if (userId == null) {
@@ -69,11 +88,12 @@ public class OnboardingService {
             throw BusinessException.notFound("用户");
         }
 
+        CatalogCache cat = loadCatalog();
         OnboardingVO vo = new OnboardingVO();
         vo.setNeedsOnboarding(state.getOnboardedAt() == null);
-        vo.setGenres(metaMapper.selectGenres());
-        vo.setGenreGroups(groupGenres());
-        vo.setArtists(pickArtists(artistMapper.selectForOnboarding(ARTISTS_PER_CATEGORY)));
+        vo.setGenres(cat.genres());
+        vo.setGenreGroups(cat.genreGroups());
+        vo.setArtists(cat.artists());
         vo.setRoles(ROLES);
         vo.setAgeGroups(AGE_GROUPS);
         vo.setGenders(GENDERS);

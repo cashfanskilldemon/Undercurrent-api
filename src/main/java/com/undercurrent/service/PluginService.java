@@ -9,6 +9,7 @@ import com.undercurrent.mapper.PluginMapper;
 import com.undercurrent.vo.PluginVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -126,6 +127,7 @@ public class PluginService {
         return detail(id);
     }
 
+    @Transactional
     public int recordDownload(Long id) {
         if (pluginMapper.selectDownloads(id) == null) {
             throw BusinessException.notFound("插件");

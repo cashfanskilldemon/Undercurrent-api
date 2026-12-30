@@ -2,23 +2,32 @@ package com.undercurrent.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.undercurrent.common.BoundedTtlCache;
 import com.undercurrent.common.BusinessException;
 import com.undercurrent.mapper.UserMapper;
 import com.undercurrent.vo.PostVO;
+import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 /** 统一管理用户设置、通知开关判定、标签/关键词过滤、活跃会话与私密账号关注申请 */
@@ -36,8 +45,27 @@ public class UserSettingsService {
     private final ObjectMapper objectMapper;
     private final UserMapper userMapper;
 
-    /** 避免每次请求都刷 last_active_at：同一 tokenId 60s 内最多写一次 */
-    private final Map<String, Long> lastTouchAt = new ConcurrentHashMap<>();
+    /** 有界会话状态缓存（30s TTL，踢下线/登出主动失效），避免每个 HTTP 请求查库验 session */
+    private final BoundedTtlCache<String, Boolean> sessionValidCache = new BoundedTtlCache<>(10_000);
+    /** 有界 last_active_at 节流缓存（60s），避免写放大与无界 Map 泄漏 */
+    private final BoundedTtlCache<String, Boolean> sessionTouchCache = new BoundedTtlCache<>(10_000);
+    /** 有界用户设置 JSON 缓存（60s TTL，保存设置时主动失效） */
+    private final BoundedTtlCache<Long, String> settingsJsonCache = new BoundedTtlCache<>(5_000);
+    /** 异步刷新 last_active_at，不阻塞业务请求线程 */
+    private final ExecutorService touchExecutor = new ThreadPoolExecutor(
+            1, 2, 60L, TimeUnit.SECONDS,
+            new ArrayBlockingQueue<>(512),
+            r -> {
+                Thread t = new Thread(r, "session-touch");
+                t.setDaemon(true);
+                return t;
+            },
+            new ThreadPoolExecutor.DiscardPolicy());
+
+    @PreDestroy
+    public void shutdown() {
+        touchExecutor.shutdownNow();
+    }
 
     public Map<String, Object> getSettingsForApi(Long userId) {
         Map<String, Object> out = loadMerged(userId);
@@ -50,17 +78,54 @@ public class UserSettingsService {
     }
 
     public Map<String, Object> loadMerged(Long userId) {
-        Map<String, Object> merged = defaultSettings();
-        if (userId == null) return merged;
-        List<String> rows = jdbcTemplate.query(
-                "SELECT settings_json FROM user_settings WHERE user_id = ?",
-                (rs, n) -> rs.getString(1),
-                userId);
-        if (rows.isEmpty() || rows.get(0) == null || rows.get(0).isBlank()) {
-            return merged;
+        if (userId == null) return defaultSettings();
+        String json = settingsJsonCache.get(userId);
+        if (json == null) {
+            List<String> rows = jdbcTemplate.query(
+                    "SELECT settings_json FROM user_settings WHERE user_id = ?",
+                    (rs, n) -> rs.getString(1),
+                    userId);
+            json = (rows.isEmpty() || rows.get(0) == null || rows.get(0).isBlank()) ? "{}" : rows.get(0);
+            settingsJsonCache.put(userId, json, 60_000L);
         }
+        return parseSettingsJson(json);
+    }
+
+    /** 批量加载多用户设置（消除会话列表/推荐用户 N+1 查询） */
+    public Map<Long, Map<String, Object>> loadMergedBatch(Set<Long> userIds) {
+        if (userIds == null || userIds.isEmpty()) return Collections.emptyMap();
+        Map<Long, Map<String, Object>> result = new HashMap<>(userIds.size());
+        List<Long> missing = new ArrayList<>();
+        for (Long uid : userIds) {
+            if (uid == null) continue;
+            String cached = settingsJsonCache.get(uid);
+            if (cached != null) result.put(uid, parseSettingsJson(cached));
+            else missing.add(uid);
+        }
+        if (!missing.isEmpty()) {
+            String ph = String.join(",", Collections.nCopies(missing.size(), "?"));
+            Map<Long, String> loaded = new HashMap<>();
+            jdbcTemplate.query(
+                    "SELECT user_id, settings_json FROM user_settings WHERE user_id IN (" + ph + ")",
+                    rs -> {
+                        String raw = rs.getString("settings_json");
+                        loaded.put(rs.getLong("user_id"), raw == null || raw.isBlank() ? "{}" : raw);
+                    },
+                    missing.toArray());
+            for (Long uid : missing) {
+                String json = loaded.getOrDefault(uid, "{}");
+                settingsJsonCache.put(uid, json, 60_000L);
+                result.put(uid, parseSettingsJson(json));
+            }
+        }
+        return result;
+    }
+
+    private Map<String, Object> parseSettingsJson(String json) {
+        Map<String, Object> merged = defaultSettings();
+        if (json == null || json.isBlank() || "{}".equals(json)) return merged;
         try {
-            Map<String, Object> saved = objectMapper.readValue(rows.get(0), new TypeReference<>() {});
+            Map<String, Object> saved = objectMapper.readValue(json, new TypeReference<>() {});
             applyPrivacyPatch(asSection(merged, "privacy"), asMap(saved.get("privacy")));
             applyModerationPatch(asSection(merged, "moderation"), asMap(saved.get("moderation")));
             applyNotificationsPatch(asSection(merged, "notifications"), asMap(saved.get("notifications")));
@@ -86,10 +151,17 @@ public class UserSettingsService {
                     "UPDATE user_settings SET settings_json = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?",
                     json, userId);
             if (updated == 0) {
-                jdbcTemplate.update(
-                        "INSERT INTO user_settings (user_id, settings_json, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)",
-                        userId, json);
+                try {
+                    jdbcTemplate.update(
+                            "INSERT INTO user_settings (user_id, settings_json, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP)",
+                            userId, json);
+                } catch (DuplicateKeyException e) {
+                    jdbcTemplate.update(
+                            "UPDATE user_settings SET settings_json = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?",
+                            json, userId);
+                }
             }
+            settingsJsonCache.put(userId, json, 60_000L);
         } catch (Exception e) {
             throw new BusinessException(500, "保存设置失败");
         }
@@ -191,24 +263,33 @@ public class UserSettingsService {
                 "INSERT INTO user_session (user_id, token_id, browser, os, ip, last_active_at, revoked) " +
                         "VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP, 0)",
                 userId, tokenId, parsed[0], parsed[1], safeIp);
-        lastTouchAt.put(tokenId, System.currentTimeMillis());
+        sessionValidCache.put(tokenId, Boolean.TRUE, 30_000L);
+        sessionTouchCache.put(tokenId, Boolean.TRUE, 60_000L);
     }
 
     public boolean verifyAndTouchSession(String tokenId) {
         if (tokenId == null || tokenId.isBlank()) return true; // 兼容历史无 jti token
-        List<Integer> rows = jdbcTemplate.query(
-                "SELECT revoked FROM user_session WHERE token_id = ?",
-                (rs, n) -> rs.getInt(1),
-                tokenId);
-        if (rows.isEmpty()) return true; // 兼容服务重启前已签发的老会话
-        if (rows.get(0) != 0) return false;
-        long now = System.currentTimeMillis();
-        Long prev = lastTouchAt.get(tokenId);
-        if (prev == null || now - prev > 60_000L) {
-            lastTouchAt.put(tokenId, now);
-            jdbcTemplate.update(
-                    "UPDATE user_session SET last_active_at = CURRENT_TIMESTAMP WHERE token_id = ?",
+        Boolean valid = sessionValidCache.get(tokenId);
+        if (valid == null) {
+            List<Integer> rows = jdbcTemplate.query(
+                    "SELECT revoked FROM user_session WHERE token_id = ?",
+                    (rs, n) -> rs.getInt(1),
                     tokenId);
+            valid = rows.isEmpty() || rows.get(0) == 0;
+            sessionValidCache.put(tokenId, valid, 30_000L);
+        }
+        if (!valid) return false;
+        if (sessionTouchCache.get(tokenId) == null) {
+            sessionTouchCache.put(tokenId, Boolean.TRUE, 60_000L);
+            touchExecutor.execute(() -> {
+                try {
+                    jdbcTemplate.update(
+                            "UPDATE user_session SET last_active_at = CURRENT_TIMESTAMP WHERE token_id = ?",
+                            tokenId);
+                } catch (Exception ignored) {
+                    // 异步活跃时间刷新失败不影响业务请求
+                }
+            });
         }
         return true;
     }
@@ -241,13 +322,15 @@ public class UserSettingsService {
         jdbcTemplate.update(
                 "UPDATE user_session SET revoked = 1 WHERE id = ? AND user_id = ?",
                 sessionId, userId);
-        lastTouchAt.remove(rows.get(0));
+        sessionValidCache.put(rows.get(0), Boolean.FALSE, 60_000L);
+        sessionTouchCache.remove(rows.get(0));
     }
 
     public void revokeByTokenId(String tokenId) {
         if (tokenId == null || tokenId.isBlank()) return;
         jdbcTemplate.update("UPDATE user_session SET revoked = 1 WHERE token_id = ?", tokenId);
-        lastTouchAt.remove(tokenId);
+        sessionValidCache.put(tokenId, Boolean.FALSE, 60_000L);
+        sessionTouchCache.remove(tokenId);
     }
 
     public boolean isOnlineNow(Long userId) {
@@ -256,6 +339,20 @@ public class UserSettingsService {
                 Integer.class,
                 userId, java.sql.Timestamp.valueOf(LocalDateTime.now().minusMinutes(5)));
         return cnt != null && cnt > 0;
+    }
+
+    /** 批量查询在线用户（消除会话列表 N+1） */
+    public Set<Long> onlineUserIds(Set<Long> userIds) {
+        if (userIds == null || userIds.isEmpty()) return Collections.emptySet();
+        String ph = String.join(",", Collections.nCopies(userIds.size(), "?"));
+        List<Object> params = new ArrayList<>(userIds.size() + 1);
+        params.addAll(userIds);
+        params.add(java.sql.Timestamp.valueOf(LocalDateTime.now().minusMinutes(5)));
+        List<Long> ids = jdbcTemplate.query(
+                "SELECT DISTINCT user_id FROM user_session WHERE user_id IN (" + ph + ") AND revoked = 0 AND last_active_at >= ?",
+                (rs, n) -> rs.getLong(1),
+                params.toArray());
+        return new HashSet<>(ids);
     }
 
     // ---- 私密账号关注申请 ----
@@ -268,10 +365,13 @@ public class UserSettingsService {
     }
 
     public void upsertFollowRequest(Long requesterId, Long targetId) {
-        jdbcTemplate.update("DELETE FROM follow_request WHERE requester_id = ? AND target_id = ?", requesterId, targetId);
-        jdbcTemplate.update(
-                "INSERT INTO follow_request (requester_id, target_id, created_at) VALUES (?, ?, CURRENT_TIMESTAMP)",
-                requesterId, targetId);
+        try {
+            jdbcTemplate.update(
+                    "INSERT INTO follow_request (requester_id, target_id, created_at) VALUES (?, ?, CURRENT_TIMESTAMP)",
+                    requesterId, targetId);
+        } catch (DuplicateKeyException ignored) {
+            // 已存在关注申请时保持幂等
+        }
     }
 
     public void deleteFollowRequest(Long requesterId, Long targetId) {

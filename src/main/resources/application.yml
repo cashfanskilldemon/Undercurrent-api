@@ -1,5 +1,12 @@
 server:
   port: 8080
+  compression:
+    enabled: true
+    mime-types: application/json,text/plain,text/html,text/css,application/javascript
+  tomcat:
+    threads:
+      max: 120
+      min-spare: 10
   servlet:
     encoding:
       charset: UTF-8
@@ -23,9 +30,9 @@ spring:
     username: ${DB_USERNAME:root}
     password: ${DB_PASSWORD:}
     hikari:
-      maximum-pool-size: 10
-      minimum-idle: 2
-      connection-timeout: 30000
+      maximum-pool-size: 20
+      minimum-idle: 4
+      connection-timeout: 10000
   # 邮件服务器：只有 app.email.provider=smtp 时才会真正用到（QQ / 163 用授权码，不是登录密码）
   mail:
     host: ${EMAIL_SMTP_HOST:smtp.qq.com}
@@ -53,7 +60,7 @@ mybatis:
 
 logging:
   level:
-    com.undercurrent.mapper: debug              # 打印 SQL，上线可改 info
+    com.undercurrent.mapper: warn               # 避免高并发逐条打印 SQL 拖垮 stdout
 
 app:
   auth:
@@ -82,4 +89,8 @@ app:
     resend-seconds: 60
     daily-limit: 10
     max-verify-attempts: 5
+  spotify:
+    # Spotify Web API（Client Credentials）：未配置时自动跳过，不影响站内与网易云搜索
+    client-id: ${SPOTIFY_CLIENT_ID:}
+    client-secret: ${SPOTIFY_CLIENT_SECRET:}
 

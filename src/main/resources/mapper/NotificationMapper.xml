@@ -59,19 +59,46 @@
         WHERE recipient_id = #{recipientId} AND is_read = 0
     </update>
 
+    <select id="existsUnreadByTypeHref" resultType="int">
+        SELECT COUNT(*) FROM notification
+        WHERE recipient_id = #{recipientId}
+          AND type = #{type}
+          AND href = #{href}
+          AND is_read = 0
+    </select>
+
     <insert id="insert">
         INSERT INTO notification (recipient_id, actor_id, type, body, href, is_read)
         SELECT u.id, #{actorId}, #{type}, #{body}, #{href}, 0
         FROM app_user u
         WHERE u.id = #{recipientId}
           AND u.status = 1
-          AND (#{type} = 'system'
+          AND (#{type} NOT IN ('like', 'reply', 'follow')
                OR CONCAT(',', COALESCE(u.muted_notify, ''), ',') NOT LIKE CONCAT('%,', #{type}, ',%'))
     </insert>
 
     <select id="existsOwned" resultType="int">
         SELECT COUNT(*) FROM notification
         WHERE id = #{id} AND recipient_id = #{recipientId}
+    </select>
+
+    <select id="selectPostThumbs" resultType="map">
+        SELECT p.id, p.image, p.images, t.cover AS track_cover
+        FROM post p
+        LEFT JOIN track t ON t.id = p.attachment_track_id
+        WHERE p.id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+
+    <select id="selectTrackThumbs" resultType="map">
+        SELECT id, cover
+        FROM track
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
     </select>
 
 </mapper>

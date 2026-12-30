@@ -21,6 +21,12 @@ public class NotificationController {
 
     private final NotificationService notificationService;
 
+    @GetMapping("/unread-count")
+    public ApiResponse<Map<String, Object>> unreadCount(
+            @RequestHeader(value = "X-User-Id", required = false) Long userId) {
+        return ApiResponse.ok(Map.of("count", notificationService.unreadCount(userId)));
+    }
+
     @GetMapping
     public ApiResponse<NotificationPageVO> list(
             @RequestParam(defaultValue = "1") int page,

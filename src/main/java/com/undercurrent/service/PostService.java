@@ -35,6 +35,7 @@ public class PostService {
     private final UserMapper userMapper;
     private final NotificationMapper notificationMapper;
     private final ComposerService composerService;
+    private final NotificationService notificationService;
     private final UserSettingsService settingsService;
 
     /** 频道名或 slug 解析成 id；「全部」或空返回 null 表示不过滤 */
@@ -63,18 +64,31 @@ public class PostService {
         return list(channel, keyword, tag, null, viewerId, onlyFollowing, page, size);
     }
 
-    /** 带作者过滤：authorId 非空时只返回该用户的帖子（个人主页 / 悬停卡预览用） */
+    /** 带作者与模块过滤：entryType = home / discussion，空表示不过滤（个人主页/搜索用） */
     public PageResult<PostVO> list(String channel, String keyword, String tag, Long authorId,
                                      Long viewerId, boolean onlyFollowing, int page, int size) {
+        return list(channel, null, keyword, tag, authorId, viewerId, onlyFollowing, page, size);
+    }
+
+    public PageResult<PostVO> list(String channel, String entryType, String keyword, String tag, Long authorId,
+                                     Long viewerId, boolean onlyFollowing, int page, int size) {
         Integer channelId = resolveChannel(channel);
+        String normEntry = normalizeEntryFilter(entryType);
         int offset = Math.max(0, (page - 1) * size);
-        List<PostVO> rows = postMapper.selectList(channelId, keyword, tag, authorId,
+        List<PostVO> rows = postMapper.selectList(channelId, normEntry, keyword, tag, authorId,
                 viewerId, onlyFollowing, offset, size);
-        long total = postMapper.countList(channelId, keyword, tag, authorId, viewerId, onlyFollowing);
+        long total = postMapper.countList(channelId, normEntry, keyword, tag, authorId, viewerId, onlyFollowing);
         if (authorId == null && viewerId != null) {
             rows = settingsService.filterPostsForViewer(viewerId, rows);
         }
         return PageResult.of(rows, total, page, size);
+    }
+
+    private String normalizeEntryFilter(String entryType) {
+        if ("home".equals(entryType) || "discussion".equals(entryType)) {
+            return entryType;
+        }
+        return null;
     }
 
     /** 引用选择器候选：saved 我收藏的 / liked 我点赞的 / mine 我发的 */
@@ -119,6 +133,7 @@ public class PostService {
         Post t = new Post();
         t.setAuthorId(authorId);
         t.setChannelId(channelId);
+        t.setEntryType("discussion".equals(req.getEntryType()) ? "discussion" : "home");
         t.setBody(req.getBody() == null ? "" : req.getBody());
         t.setPinned(false);
         t.setAttachmentKind(req.getAttachmentKind());
@@ -198,23 +213,8 @@ public class PostService {
             notificationMapper.insert(quotedPost.getAuthorId(), authorId, "repost",
                     "引用转发了你的帖子", "/post/" + t.getId());
         }
-        notifyMentions(t.getBody(), authorId, "/post/" + t.getId());
+        notificationService.notifyMentions(t.getBody(), authorId, null, "在帖子中提到了你", "/post/" + t.getId());
         return detail(t.getId(), authorId);
-    }
-
-    private void notifyMentions(String body, Long actorId, String href) {
-        if (body == null || body.isBlank()) return;
-        java.util.regex.Matcher m = Pattern.compile("@([A-Za-z0-9._-]{2,32})").matcher(body);
-        java.util.Set<String> seen = new java.util.HashSet<>();
-        while (m.find() && seen.size() < 5) {
-            String handle = m.group(1);
-            if (!seen.add(handle.toLowerCase(java.util.Locale.ROOT))) continue;
-            UserProfileVO target = userMapper.selectByHandle(handle, actorId);
-            if (target != null && !actorId.equals(target.getId())
-                    && settingsService.canNotify(target.getId(), "mention")) {
-                notificationMapper.insert(target.getId(), actorId, "mention", "在帖子中提到了你", href);
-            }
-        }
     }
 
     /** 解析定时发布时间：兼容 2026-12-03T10:00、带秒、带时区（ISO）三种；解析失败按立即发布 */
@@ -254,15 +254,17 @@ public class PostService {
         }
         boolean liked = postMapper.existsLike(userId, postId) > 0;
         if (liked) {
-            postMapper.deleteLike(userId, postId);
-            postMapper.addLikeCount(postId, -1);
+            if (postMapper.deleteLike(userId, postId) > 0) {
+                postMapper.addLikeCount(postId, -1);
+            }
         } else {
-            postMapper.insertLike(userId, postId);
-            postMapper.addLikeCount(postId, 1);
-            if (!target.getAuthorId().equals(userId) && settingsService.canNotify(target.getAuthorId(), "like")) {
-                String preview = target.getBody() == null ? "赞了你的帖子"
-                        : "赞了你的帖子「" + (target.getBody().length() > 24 ? target.getBody().substring(0, 24) + "…" : target.getBody()) + "」";
-                notificationMapper.insert(target.getAuthorId(), userId, "like", preview, "/post/" + postId);
+            if (postMapper.insertLike(userId, postId) > 0) {
+                postMapper.addLikeCount(postId, 1);
+                if (!target.getAuthorId().equals(userId) && settingsService.canNotify(target.getAuthorId(), "like")) {
+                    String preview = target.getBody() == null ? "赞了你的帖子"
+                            : "赞了你的帖子「" + (target.getBody().length() > 24 ? target.getBody().substring(0, 24) + "…" : target.getBody()) + "」";
+                    notificationMapper.insert(target.getAuthorId(), userId, "like", preview, "/post/" + postId);
+                }
             }
         }
         Map<String, Object> r = new LinkedHashMap<>();
@@ -387,10 +389,14 @@ public class PostService {
         postMapper.insertReply(r);
         postMapper.addReplyCount(postId, 1);
 
+        boolean notifiedAuthor = false;
         if (!target.getAuthorId().equals(userId) && settingsService.canNotify(target.getAuthorId(), "reply")) {
             String preview = r.getBody().length() > 40 ? r.getBody().substring(0, 40) + "…" : r.getBody();
             notificationMapper.insert(target.getAuthorId(), userId, "reply", preview, "/post/" + postId);
+            notifiedAuthor = true;
         }
+        notificationService.notifyMentions(r.getBody(), userId, notifiedAuthor ? target.getAuthorId() : null,
+                "在回复中提到了你", "/post/" + postId);
         return postMapper.selectReplyById(r.getId(), userId);
     }
 
@@ -409,11 +415,13 @@ public class PostService {
         }
         boolean liked = postMapper.existsReplyLike(userId, replyId) > 0;
         if (liked) {
-            postMapper.deleteReplyLike(userId, replyId);
-            postMapper.addReplyLikeCount(replyId, -1);
+            if (postMapper.deleteReplyLike(userId, replyId) > 0) {
+                postMapper.addReplyLikeCount(replyId, -1);
+            }
         } else {
-            postMapper.insertReplyLike(userId, replyId);
-            postMapper.addReplyLikeCount(replyId, 1);
+            if (postMapper.insertReplyLike(userId, replyId) > 0) {
+                postMapper.addReplyLikeCount(replyId, 1);
+            }
             if (!target.getAuthorId().equals(userId) && settingsService.canNotify(target.getAuthorId(), "like")) {
                 String preview = target.getBody() == null ? "赞了你的回复"
                         : "赞了你的回复「" + (target.getBody().length() > 24 ? target.getBody().substring(0, 24) + "…" : target.getBody()) + "」";
@@ -539,11 +547,13 @@ public class PostService {
         }
         boolean restricted = postMapper.existsRestrict(userId, postId) > 0;
         if (restricted) {
-            postMapper.deleteRestrict(userId, postId);
-            postMapper.addRestrictCount(postId, -1);
+            if (postMapper.deleteRestrict(userId, postId) > 0) {
+                postMapper.addRestrictCount(postId, -1);
+            }
         } else {
-            postMapper.insertRestrict(userId, postId);
-            postMapper.addRestrictCount(postId, 1);
+            if (postMapper.insertRestrict(userId, postId) > 0) {
+                postMapper.addRestrictCount(postId, 1);
+            }
         }
         Map<String, Object> r = new LinkedHashMap<>();
         r.put("restricted", !restricted);

@@ -1,5 +1,6 @@
 package com.undercurrent.service;
 
+import com.undercurrent.common.BoundedTtlCache;
 import com.undercurrent.domain.Dict;
 import com.undercurrent.mapper.MetaMapper;
 import com.undercurrent.vo.MetaVO;
@@ -13,10 +14,14 @@ import java.util.List;
 @RequiredArgsConstructor
 public class MetaService {
 
+    private static final String KEY = "meta";
     private final MetaMapper metaMapper;
+    private final BoundedTtlCache<String, MetaVO> cache = new BoundedTtlCache<>(4);
 
-    /** 一次返回页面所有筛选项，前端只需启动时拉一次 */
+    /** 一次返回页面所有筛选项，服务端缓存 5 分钟 */
     public MetaVO load() {
+        MetaVO cached = cache.get(KEY);
+        if (cached != null) return cached;
         MetaVO vo = new MetaVO();
         vo.setGenres(metaMapper.selectGenres());
         vo.setCategories(metaMapper.selectCategories());
@@ -32,6 +37,7 @@ public class MetaService {
         channels.add(all);
         channels.addAll(metaMapper.selectChannels());
         vo.setChannels(channels);
+        cache.put(KEY, vo, 5 * 60_000L);
         return vo;
     }
 }

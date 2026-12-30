@@ -144,8 +144,7 @@ public class AuthService {
         throw new BusinessException(500, "注册繁忙，请稍后重试");
     }
 
-    /** 邮箱 + 验证码重置密码；成功后清掉登录失败计数 */
-    @Transactional
+    /** 邮箱 + 验证码重置密码；成功后清掉登录失败计数（BCrypt 移出事务避免长占连接） */
     public void resetPassword(String email, String emailCode, String newPassword) {
         if (newPassword == null || newPassword.length() < 6) {
             throw new BusinessException(400, "密码至少 6 位");
@@ -161,8 +160,7 @@ public class AuthService {
         loginAttemptService.reset(user.getHandle());
     }
 
-    /** 已登录用户修改密码 */
-    @Transactional
+    /** 已登录用户修改密码（BCrypt 移出事务避免 ~500ms 占连接） */
     public void changePassword(Long userId, String currentPassword, String newPassword) {
         if (userId == null) {
             throw new BusinessException(401, "请先登录");

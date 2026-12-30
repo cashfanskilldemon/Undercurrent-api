@@ -12,6 +12,7 @@
         <result property="pinned" column="pinned"/>
         <result property="createdAt" column="created_at"/>
         <result property="channel" column="channel_name"/>
+        <result property="entryType" column="entry_type"/>
         <result property="image" column="image"/>
         <result property="images" column="images"
                 typeHandler="com.undercurrent.common.CsvListTypeHandler"/>
@@ -81,7 +82,7 @@
         (SELECT id FROM post_poll pp WHERE pp.post_id = t.id) AS poll_id,
         qp.id AS quoted_id, qa.nickname AS quoted_author, qa.handle AS quoted_handle,
         qp.body AS quoted_body,
-        c.name AS channel_name,
+        c.name AS channel_name, t.entry_type,
         a.id AS author_id, a.nickname AS author_name, a.handle AS author_handle,
         a.avatar_hue AS author_hue, a.avatar AS author_avatar, a.city AS author_city, a.role AS author_role,
         a.verified AS author_verified, a.followers_count AS author_followers,
@@ -123,6 +124,7 @@
     <sql id="listWhere">
         <where>
             <if test="channelId != null">AND t.channel_id = #{channelId}</if>
+            <if test="entryType != null and entryType != ''">AND t.entry_type = #{entryType}</if>
             <if test="keyword != null and keyword != ''">
                 AND t.body LIKE CONCAT('%', #{keyword}, '%')
             </if>
@@ -292,10 +294,10 @@
 
     <insert id="insert" parameterType="com.undercurrent.domain.Post"
             useGeneratedKeys="true" keyProperty="id">
-        INSERT INTO post (author_id, channel_id, body, pinned, attachment_kind, attachment_track_id, image, images, videos,
+        INSERT INTO post (author_id, channel_id, entry_type, body, pinned, attachment_kind, attachment_track_id, image, images, videos,
                           quoted_post_id, music_track_id, place, visibility, collaborators, hidden_from, ai_label, scheduled_at,
                           hide_counts, comments_disabled, reply_scope, share_threads, auto_threads, alt_text)
-        VALUES (#{authorId}, #{channelId}, #{body}, #{pinned}, #{attachmentKind}, #{attachmentTrackId}, #{image}, #{images}, #{videos},
+        VALUES (#{authorId}, #{channelId}, #{entryType}, #{body}, #{pinned}, #{attachmentKind}, #{attachmentTrackId}, #{image}, #{images}, #{videos},
                 #{quotedPostId}, #{musicTrackId}, #{place}, #{visibility}, #{collaborators}, #{hiddenFrom}, #{aiLabel}, #{scheduledAt},
                 #{hideCounts}, #{commentsDisabled}, #{replyScope}, #{shareThreads}, #{autoThreads}, #{altText})
     </insert>

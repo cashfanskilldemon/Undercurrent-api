@@ -23,6 +23,7 @@ public class TokenService {
 
     private final byte[] secret;
     private final long ttlSeconds;
+    private final ThreadLocal<Mac> macHolder;
 
     public TokenService(
             @Value("${app.auth.secret:undercurrent-dev-secret-change-me}") String secret,
@@ -32,6 +33,16 @@ public class TokenService {
         }
         this.secret = secret.getBytes(StandardCharsets.UTF_8);
         this.ttlSeconds = ttlSeconds;
+        SecretKeySpec keySpec = new SecretKeySpec(this.secret, HMAC);
+        this.macHolder = ThreadLocal.withInitial(() -> {
+            try {
+                Mac mac = Mac.getInstance(HMAC);
+                mac.init(keySpec);
+                return mac;
+            } catch (Exception e) {
+                throw new IllegalStateException("初始化 HMAC 失败", e);
+            }
+        });
     }
 
     public long getTtlSeconds() {
@@ -90,8 +101,8 @@ public class TokenService {
 
     private byte[] sign(String encodedPayload) {
         try {
-            Mac mac = Mac.getInstance(HMAC);
-            mac.init(new SecretKeySpec(secret, HMAC));
+            Mac mac = macHolder.get();
+            mac.reset();
             return mac.doFinal(encodedPayload.getBytes(StandardCharsets.UTF_8));
         } catch (Exception e) {
             throw new IllegalStateException("签发 token 失败", e);

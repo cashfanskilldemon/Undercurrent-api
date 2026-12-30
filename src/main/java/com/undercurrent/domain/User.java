@@ -17,6 +17,8 @@ public class User {
     private Integer avatarHue;
     /** 头像图片路径，如 /avatars/11.jpg；null 表示用 avatar_hue 色块占位 */
     private String avatar;
+    /** 主页背景图路径，如 /banners/11.jpg；null 表示无背景 */
+    private String banner;
     private String city;
     private String role;
     /** 年龄段：18 岁以下 / 18-24 / 25-30 / 31-40 / 40 岁以上（现也存准确年龄） */

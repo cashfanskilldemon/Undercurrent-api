@@ -96,6 +96,9 @@ public interface UserMapper {
     /** 设置 / 清除头像路径（null 表示移除） */
     int updateAvatar(@Param("id") Long id, @Param("avatar") String avatar);
 
+    /** 设置 / 清除主页背景图路径（null 表示移除） */
+    int updateBanner(@Param("id") Long id, @Param("banner") String banner);
+
     /** 指定时间点之后的改名次数（14 天内最多 2 次） */
     int countNameChangesSince(@Param("id") Long id, @Param("since") java.time.LocalDateTime since);
 

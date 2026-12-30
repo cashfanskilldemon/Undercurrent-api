@@ -28,6 +28,9 @@ public interface ComposerMapper {
     List<PollOption> selectPollOptions(@Param("pollId") Long pollId);
     int insertVote(@Param("pollId") Long pollId, @Param("optionId") Long optionId, @Param("userId") Long userId);
     int existsVote(@Param("pollId") Long pollId, @Param("userId") Long userId);
+    List<Long> selectPollVoters(@Param("pollId") Long pollId,
+                                @Param("excludeUserId") Long excludeUserId,
+                                @Param("limit") int limit);
 
     /** 投票是否已截止 */
     int isPollExpired(@Param("pollId") Long pollId);

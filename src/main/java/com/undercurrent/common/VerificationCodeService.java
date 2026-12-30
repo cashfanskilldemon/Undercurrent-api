@@ -55,39 +55,46 @@ public class VerificationCodeService {
     @Value("${app.code.max-verify-attempts:5}")
     private int maxVerifyAttempts;
 
-    private final Map<String, Entry> codes = new ConcurrentHashMap<>();
-    private final Map<String, Quota> dailyQuota = new ConcurrentHashMap<>();
+    private final BoundedTtlCache<String, Entry> codes = new BoundedTtlCache<>(10_000);
+    private final BoundedTtlCache<String, Quota> dailyQuota = new BoundedTtlCache<>(10_000);
 
-    /** 发送验证码，返回明文码（是否下发给前端由调用方决定） */
+    /** 发送验证码，返回明文码（原子节流 + 发送失败回退配额，避免无界 Map 泄漏） */
     public String send(String target, String scene, Channel channel) {
         String key = key(target, scene);
-        long now = System.currentTimeMillis();
-
-        Entry existing = codes.get(key);
-        if (existing != null && now - existing.sentAt < resendSeconds * 1000L) {
-            long wait = (resendSeconds * 1000L - (now - existing.sentAt) + 999) / 1000;
-            throw new BusinessException(429, "发送太频繁，请 " + wait + " 秒后再试");
+        String code;
+        Entry entry;
+        synchronized (this) {
+            long now = System.currentTimeMillis();
+            Entry existing = codes.get(key);
+            if (existing != null && now - existing.sentAt < resendSeconds * 1000L) {
+                long wait = (resendSeconds * 1000L - (now - existing.sentAt) + 999) / 1000;
+                throw new BusinessException(429, "发送太频繁，请 " + wait + " 秒后再试");
+            }
+            checkDailyQuota(target);
+            code = String.format("%06d", RANDOM.nextInt(1_000_000));
+            entry = new Entry();
+            entry.code = code;
+            entry.expireAt = now + ttlMinutes * 60_000L;
+            entry.attempts = 0;
+            entry.sentAt = now;
+            codes.put(key, entry, Math.max(ttlMinutes * 60_000L, resendSeconds * 1000L));
         }
-        checkDailyQuota(target);
 
-        String code = String.format("%06d", RANDOM.nextInt(1_000_000));
-        Entry entry = new Entry();
-        entry.code = code;
-        entry.expireAt = now + ttlMinutes * 60_000L;
-        entry.attempts = 0;
-        entry.sentAt = now;
-        codes.put(key, entry);
-
-        if (channel == Channel.EMAIL) {
-            emailSender.sendCode(target, code, scene);
-        } else {
-            smsSender.send(target, code, scene);
+        try {
+            if (channel == Channel.EMAIL) {
+                emailSender.sendCode(target, code, scene);
+            } else {
+                smsSender.send(target, code, scene);
+            }
+        } catch (RuntimeException e) {
+            codes.remove(key);
+            throw e;
         }
         return code;
     }
 
     /** 校验验证码，通过后立即失效 */
-    public void verify(String target, String scene, String code) {
+    public synchronized void verify(String target, String scene, String code) {
         String key = key(target, scene);
         Entry entry = codes.get(key);
         if (entry == null) {
@@ -115,21 +122,17 @@ public class VerificationCodeService {
 
     private void checkDailyQuota(String target) {
         LocalDate today = LocalDate.now();
-        Quota quota = dailyQuota.computeIfAbsent(target, t -> {
-            Quota q = new Quota();
-            q.day = today;
-            return q;
-        });
-        synchronized (quota) {
-            if (!today.equals(quota.day)) {
-                quota.day = today;
-                quota.count = 0;
-            }
-            if (quota.count >= dailyLimit) {
-                throw new BusinessException(429, "今日验证码发送次数已达上限，请明天再试");
-            }
-            quota.count++;
+        Quota quota = dailyQuota.get(target);
+        if (quota == null || !today.equals(quota.day)) {
+            quota = new Quota();
+            quota.day = today;
+            quota.count = 0;
         }
+        if (quota.count >= dailyLimit) {
+            throw new BusinessException(429, "今日验证码发送次数已达上限，请明天再试");
+        }
+        quota.count++;
+        dailyQuota.put(target, quota, 24 * 60 * 60_000L);
     }
 
     private String key(String target, String scene) {

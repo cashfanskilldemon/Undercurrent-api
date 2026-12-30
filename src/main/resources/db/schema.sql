@@ -24,6 +24,7 @@ CREATE TABLE app_user (
   nickname        VARCHAR(50)     NOT NULL                COMMENT '昵称，对应前端 name',
   avatar_hue      SMALLINT UNSIGNED NOT NULL DEFAULT 0    COMMENT '头像色相 0-360，前端据此生成色块',
   avatar          VARCHAR(200)     NULL                COMMENT '头像路径 /avatars/{id}.jpg，NULL 用色块',
+  banner          VARCHAR(200)     NULL                COMMENT '主页背景图路径 /banners/{id}.jpg，NULL 无背景',
   city            VARCHAR(50)         NULL                COMMENT '城市',
   role            VARCHAR(20)     NOT NULL DEFAULT '听众'  COMMENT '音乐人/制作人/插件作者/听众',
   age_group       VARCHAR(20)         NULL                COMMENT '年龄段：18 岁以下/18-24/25-30/31-40/40 岁以上（现也存准确年龄）',
@@ -180,6 +181,7 @@ CREATE TABLE post (
   id                  BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   author_id           BIGINT UNSIGNED NOT NULL,
   channel_id          SMALLINT UNSIGNED NOT NULL,
+  entry_type          VARCHAR(16)     NOT NULL DEFAULT 'home' COMMENT 'home 主页动态 / discussion 讨论话题',
   body                TEXT            NOT NULL COMMENT '正文，可含 @提及',
   likes_count         INT UNSIGNED    NOT NULL DEFAULT 0,
   reposts_count       INT UNSIGNED    NOT NULL DEFAULT 0,
@@ -575,3 +577,57 @@ CREATE TABLE follow_request (
   PRIMARY KEY (requester_id, target_id),
   KEY idx_fr_target (target_id)
 ) ENGINE=InnoDB COMMENT='私密账号关注申请';
+
+DROP TABLE IF EXISTS rated_song;
+CREATE TABLE rated_song (
+  id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  source       VARCHAR(16)     NOT NULL COMMENT 'netease / spotify',
+  external_id  VARCHAR(64)     NOT NULL,
+  title        VARCHAR(200)    NOT NULL,
+  artist_name  VARCHAR(200)    NOT NULL,
+  album_name   VARCHAR(200)        NULL,
+  cover_url    VARCHAR(500)        NULL,
+  duration_sec INT UNSIGNED    NOT NULL DEFAULT 0,
+  external_url VARCHAR(500)        NULL,
+  preview_url  VARCHAR(500)        NULL,
+  created_by   BIGINT UNSIGNED     NULL,
+  created_at   DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_rated_song_ext (source, external_id),
+  KEY idx_rated_song_title (title)
+) ENGINE=InnoDB COMMENT='站外歌曲库（搜索自动入库）';
+
+DROP TABLE IF EXISTS rating_vote;
+CREATE TABLE rating_vote (
+  target_type VARCHAR(16)     NOT NULL COMMENT 'artist / track / song',
+  target_id   BIGINT UNSIGNED NOT NULL,
+  user_id     BIGINT UNSIGNED NOT NULL,
+  score       INT             NOT NULL COMMENT '-10 到 10 整数',
+  created_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (target_type, target_id, user_id),
+  KEY idx_rating_target (target_type, target_id)
+) ENGINE=InnoDB COMMENT='歌手/歌曲评分记录';
+
+DROP TABLE IF EXISTS rating_comment;
+CREATE TABLE rating_comment (
+  id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  target_type VARCHAR(16)     NOT NULL COMMENT 'artist / song',
+  target_id   BIGINT UNSIGNED NOT NULL,
+  user_id     BIGINT UNSIGNED NOT NULL,
+  parent_id   BIGINT UNSIGNED     NULL,
+  body        VARCHAR(500)    NOT NULL,
+  likes_count INT UNSIGNED    NOT NULL DEFAULT 0,
+  created_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_rc_target (target_type, target_id, created_at)
+) ENGINE=InnoDB COMMENT='歌手/站外歌曲评分评论';
+
+DROP TABLE IF EXISTS rating_comment_reaction;
+CREATE TABLE rating_comment_reaction (
+  user_id    BIGINT UNSIGNED NOT NULL,
+  comment_id BIGINT UNSIGNED NOT NULL,
+  created_at DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, comment_id),
+  KEY idx_rcr_comment (comment_id)
+) ENGINE=InnoDB COMMENT='评分评论点赞';

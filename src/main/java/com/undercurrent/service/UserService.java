@@ -41,10 +41,7 @@ public class UserService {
     private static final Set<String> ALLOWED_TYPES = Set.of("image/jpeg", "image/png", "image/webp", "image/gif");
 
     public List<UserProfileVO> suggested(Long viewerId, String keyword, int limit) {
-        return userMapper.selectSuggested(viewerId, keyword, Math.min(50, Math.max(1, limit)))
-                .stream()
-                .filter(u -> (viewerId != null && viewerId.equals(u.getId())) || settingsService.allowDiscovery(u.getId()))
-                .toList();
+        return filterDiscoverable(userMapper.selectSuggested(viewerId, keyword, Math.min(50, Math.max(1, limit))), viewerId);
     }
 
     /** 合作者 / 不可见名单候选：最近聊天优先，其次关注，再按粉丝数 */
@@ -54,9 +51,23 @@ public class UserService {
 
     /** 推荐关注：按喜欢的风格 / 艺人重叠度排序 */
     public List<UserProfileVO> recommended(Long viewerId, int limit) {
-        return userMapper.selectRecommended(viewerId, Math.min(20, Math.max(1, limit)))
-                .stream()
-                .filter(u -> (viewerId != null && viewerId.equals(u.getId())) || settingsService.allowDiscovery(u.getId()))
+        return filterDiscoverable(userMapper.selectRecommended(viewerId, Math.min(20, Math.max(1, limit))), viewerId);
+    }
+
+    private List<UserProfileVO> filterDiscoverable(List<UserProfileVO> list, Long viewerId) {
+        if (list == null || list.isEmpty()) return List.of();
+        Set<Long> ids = list.stream()
+                .map(UserProfileVO::getId)
+                .filter(id -> id != null && (viewerId == null || !viewerId.equals(id)))
+                .collect(java.util.stream.Collectors.toSet());
+        Map<Long, Map<String, Object>> batch = settingsService.loadMergedBatch(ids);
+        return list.stream()
+                .filter(u -> {
+                    if (viewerId != null && viewerId.equals(u.getId())) return true;
+                    Map<String, Object> s = batch.get(u.getId());
+                    Object privacy = s == null ? null : s.get("privacy");
+                    return !(privacy instanceof Map<?, ?> p && Boolean.FALSE.equals(p.get("allowDiscovery")));
+                })
                 .toList();
     }
 
@@ -154,60 +165,10 @@ public class UserService {
         return withLinks(userMapper.selectProfile(id, viewerId));
     }
 
-    /** 上传头像：base64 解码存 {userId}.img，覆盖旧图；返回带时间戳的路径防缓存 */
-    @Transactional
+    /** 上传头像：图片解码与落盘不在事务内占用连接 */
     public UserProfileVO uploadAvatar(Long id, com.undercurrent.dto.AvatarUploadRequest req, Long viewerId) {
         assertSelf(id, viewerId);
-        if (req == null || req.getData() == null || req.getData().isBlank()) {
-            throw new BusinessException(400, "请选择图片");
-        }
-        String data = req.getData();
-        // 兼容 data:image/png;base64,xxx 前缀
-        int comma = data.indexOf(',');
-        if (data.startsWith("data:") && comma > 0) {
-            // data:image/jpeg;base64,xxx —— mime 在 ; 之前，; 后是编码声明
-            String head = data.substring(5, comma).toLowerCase();
-            int semi = head.indexOf(';');
-            String mime = semi >= 0 ? head.substring(0, semi) : head;
-            if (!ALLOWED_TYPES.contains(mime)) {
-                throw new BusinessException(400, "只支持 JPG / PNG / WebP / GIF");
-            }
-            data = data.substring(comma + 1);
-        }
-        byte[] bytes;
-        try {
-            bytes = java.util.Base64.getDecoder().decode(data);
-        } catch (IllegalArgumentException e) {
-            throw new BusinessException(400, "图片数据格式错误");
-        }
-        if (bytes.length == 0 || bytes.length > MAX_AVATAR_BYTES) {
-            throw new BusinessException(400, "头像不能超过 8MB");
-        }
-        // 验图：用 ImageIO 确认是真图片，顺带统一转成 PNG 落盘
-        java.awt.image.BufferedImage image;
-        try {
-            image = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(bytes));
-        } catch (IOException e) {
-            image = null;
-        }
-        if (image == null) {
-            throw new BusinessException(400, "图片无法识别");
-        }
-        // 头像显示尺寸最大 86px，长边统一缩到 512 落盘（小图不放大），省磁盘、加载快
-        int w = image.getWidth();
-        int h = image.getHeight();
-        int maxSide = Math.max(w, h);
-        if (maxSide > 512) {
-            double scale = 512.0 / maxSide;
-            int tw = Math.max(1, (int) Math.round(w * scale));
-            int th = Math.max(1, (int) Math.round(h * scale));
-            java.awt.Image scaled = image.getScaledInstance(tw, th, java.awt.Image.SCALE_SMOOTH);
-            java.awt.image.BufferedImage out = new java.awt.image.BufferedImage(tw, th, java.awt.image.BufferedImage.TYPE_INT_ARGB);
-            java.awt.Graphics2D g = out.createGraphics();
-            g.drawImage(scaled, 0, 0, null);
-            g.dispose();
-            image = out;
-        }
+        java.awt.image.BufferedImage image = decodeAndScaleImage(req, 512, false, "头像");
         try {
             Path dir = Paths.get(uploadDir, "avatars");
             Files.createDirectories(dir);
@@ -233,6 +194,96 @@ public class UserService {
         }
         userMapper.updateAvatar(id, null);
         return withLinks(userMapper.selectProfile(id, viewerId));
+    }
+
+    /** 上传主页背景图：图片解码与落盘不在事务内占用连接 */
+    public UserProfileVO uploadBanner(Long id, com.undercurrent.dto.AvatarUploadRequest req, Long viewerId) {
+        assertSelf(id, viewerId);
+        java.awt.image.BufferedImage image = decodeAndScaleImage(req, 1600, true, "背景图片");
+        try {
+            Path dir = Paths.get(uploadDir, "banners");
+            Files.createDirectories(dir);
+            Path target = dir.resolve(id + ".jpg");
+            javax.imageio.ImageIO.write(image, "jpg", target.toFile());
+        } catch (IOException e) {
+            throw new BusinessException(500, "背景图片保存失败: " + e.getMessage());
+        }
+        String banner = "/banners/" + id + ".jpg?t=" + System.currentTimeMillis();
+        userMapper.updateBanner(id, banner);
+        return withLinks(userMapper.selectProfile(id, viewerId));
+    }
+
+    /** 移除主页背景图 */
+    @Transactional
+    public UserProfileVO removeBanner(Long id, Long viewerId) {
+        assertSelf(id, viewerId);
+        try {
+            Files.deleteIfExists(Paths.get(uploadDir, "banners", id + ".jpg"));
+            Files.deleteIfExists(Paths.get(uploadDir, "banners", id + ".png"));
+        } catch (IOException ignored) {
+            // 文件已不存在也算移除成功
+        }
+        userMapper.updateBanner(id, null);
+        return withLinks(userMapper.selectProfile(id, viewerId));
+    }
+
+    private java.awt.image.BufferedImage decodeAndScaleImage(
+            com.undercurrent.dto.AvatarUploadRequest req, int maxLimit, boolean opaqueRgb, String label) {
+        if (req == null || req.getData() == null || req.getData().isBlank()) {
+            throw new BusinessException(400, "请选择图片");
+        }
+        String data = req.getData();
+        int comma = data.indexOf(',');
+        if (data.startsWith("data:") && comma > 0) {
+            String head = data.substring(5, comma).toLowerCase();
+            int semi = head.indexOf(';');
+            String mime = semi >= 0 ? head.substring(0, semi) : head;
+            if (!ALLOWED_TYPES.contains(mime)) {
+                throw new BusinessException(400, "只支持 JPG / PNG / WebP / GIF");
+            }
+            data = data.substring(comma + 1);
+        }
+        byte[] bytes;
+        try {
+            bytes = java.util.Base64.getDecoder().decode(data);
+        } catch (IllegalArgumentException e) {
+            throw new BusinessException(400, "图片数据格式错误");
+        }
+        if (bytes.length == 0 || bytes.length > MAX_AVATAR_BYTES) {
+            throw new BusinessException(400, label + "不能超过 8MB");
+        }
+        java.awt.image.BufferedImage image;
+        try {
+            image = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(bytes));
+        } catch (IOException e) {
+            image = null;
+        }
+        if (image == null) {
+            throw new BusinessException(400, "图片无法识别");
+        }
+        int w = image.getWidth();
+        int h = image.getHeight();
+        int maxSide = Math.max(w, h);
+        int tw = maxSide > maxLimit ? Math.max(1, (int) Math.round(w * (double) maxLimit / maxSide)) : w;
+        int th = maxSide > maxLimit ? Math.max(1, (int) Math.round(h * (double) maxLimit / maxSide)) : h;
+        if (maxSide > maxLimit || (opaqueRgb && image.getType() != java.awt.image.BufferedImage.TYPE_INT_RGB)) {
+            java.awt.Image scaled = maxSide > maxLimit
+                    ? image.getScaledInstance(tw, th, java.awt.Image.SCALE_SMOOTH)
+                    : image;
+            int type = opaqueRgb
+                    ? java.awt.image.BufferedImage.TYPE_INT_RGB
+                    : java.awt.image.BufferedImage.TYPE_INT_ARGB;
+            java.awt.image.BufferedImage out = new java.awt.image.BufferedImage(tw, th, type);
+            java.awt.Graphics2D g = out.createGraphics();
+            if (opaqueRgb) {
+                g.setColor(java.awt.Color.BLACK);
+                g.fillRect(0, 0, tw, th);
+            }
+            g.drawImage(scaled, 0, 0, null);
+            g.dispose();
+            image = out;
+        }
+        return image;
     }
 
     /** 个人主页链接列表 */
@@ -346,9 +397,10 @@ public class UserService {
         boolean following = userMapper.existsFollow(viewerId, targetId) > 0;
         Map<String, Object> r = new LinkedHashMap<>();
         if (following) {
-            userMapper.deleteFollow(viewerId, targetId);
-            userMapper.addFollowerCount(targetId, -1);
-            userMapper.addFollowingCount(viewerId, -1);
+            if (userMapper.deleteFollow(viewerId, targetId) > 0) {
+                userMapper.addFollowerCount(targetId, -1);
+                userMapper.addFollowingCount(viewerId, -1);
+            }
             r.put("followed", false);
             r.put("requested", false);
         } else if (settingsService.isPrivateAccount(targetId)) {
@@ -364,13 +416,14 @@ public class UserService {
             }
             r.put("followed", false);
         } else {
-            userMapper.insertFollow(viewerId, targetId);
-            userMapper.addFollowerCount(targetId, 1);
-            userMapper.addFollowingCount(viewerId, 1);
-            if (settingsService.canNotify(targetId, "follow")) {
-                UserProfileVO actor = userMapper.selectProfile(viewerId, null);
-                String href = actor != null && actor.getHandle() != null ? "/u/" + actor.getHandle() : "/me";
-                notificationMapper.insert(targetId, viewerId, "follow", "关注了你", href);
+            if (userMapper.insertFollow(viewerId, targetId) > 0) {
+                userMapper.addFollowerCount(targetId, 1);
+                userMapper.addFollowingCount(viewerId, 1);
+                if (settingsService.canNotify(targetId, "follow")) {
+                    UserProfileVO actor = userMapper.selectProfile(viewerId, null);
+                    String href = actor != null && actor.getHandle() != null ? "/u/" + actor.getHandle() : "/me";
+                    notificationMapper.insert(targetId, viewerId, "follow", "关注了你", href);
+                }
             }
             r.put("followed", true);
             r.put("requested", false);
@@ -483,7 +536,6 @@ public class UserService {
         return current;
     }
 
-    @Transactional
     public void deactivateAccount(Long userId, String password) {
         if (userId == null) {
             throw new BusinessException(401, "请先登录");

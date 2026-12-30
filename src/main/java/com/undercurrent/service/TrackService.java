@@ -27,6 +27,7 @@ public class TrackService {
     private final MetaMapper metaMapper;
     private final NotificationMapper notificationMapper;
     private final UserMapper userMapper;
+    private final NotificationService notificationService;
     private final UserSettingsService settingsService;
 
     public PageResult<TrackVO> list(String genre, String keyword, Long artistId, String sort,
@@ -130,15 +131,17 @@ public class TrackService {
         }
         boolean liked = trackMapper.existsLike(userId, trackId) > 0;
         if (liked) {
-            trackMapper.deleteLike(userId, trackId);
-            trackMapper.addLikeCount(trackId, -1);
+            if (trackMapper.deleteLike(userId, trackId) > 0) {
+                trackMapper.addLikeCount(trackId, -1);
+            }
         } else {
-            trackMapper.insertLike(userId, trackId);
-            trackMapper.addLikeCount(trackId, 1);
-            if (artistId != null && !artistId.equals(userId) && settingsService.canNotify(artistId, "like")) {
-                String title = trackMapper.selectTitle(trackId);
-                notificationMapper.insert(artistId, userId, "like",
-                        "赞了你的作品「" + (title == null ? "" : title) + "」", "/track/" + trackId);
+            if (trackMapper.insertLike(userId, trackId) > 0) {
+                trackMapper.addLikeCount(trackId, 1);
+                if (artistId != null && !artistId.equals(userId) && settingsService.canNotify(artistId, "like")) {
+                    String title = trackMapper.selectTitle(trackId);
+                    notificationMapper.insert(artistId, userId, "like",
+                            "赞了你的作品「" + (title == null ? "" : title) + "」", "/track/" + trackId);
+                }
             }
         }
         Map<String, Object> r = new LinkedHashMap<>();
@@ -174,11 +177,15 @@ public class TrackService {
         }
         trackMapper.insertComment(trackId, userId, req.getParentId(), req.getAtSec(), req.getBody().trim());
         trackMapper.addCommentsCount(trackId, 1);
+        boolean notifiedArtist = false;
         if (artistId != null && !artistId.equals(userId) && settingsService.canNotify(artistId, "reply")) {
             String preview = req.getBody().trim();
             if (preview.length() > 36) preview = preview.substring(0, 36) + "…";
             notificationMapper.insert(artistId, userId, "reply", preview, "/track/" + trackId);
+            notifiedArtist = true;
         }
+        notificationService.notifyMentions(req.getBody().trim(), userId, notifiedArtist ? artistId : null,
+                "在评论中提到了你", "/track/" + trackId);
         Long cid = trackMapper.selectLatestCommentId(trackId, userId);
         return trackMapper.selectCommentById(cid, userId);
     }
@@ -201,9 +208,13 @@ public class TrackService {
             trackMapper.deleteCommentReaction(userId, commentId);
             next = null;
         } else {
-            // H2 兼容：先删再插或 ON DUPLICATE KEY UPDATE
-            trackMapper.deleteCommentReaction(userId, commentId);
-            trackMapper.upsertCommentReaction(userId, commentId, kind);
+            try {
+                trackMapper.deleteCommentReaction(userId, commentId);
+                trackMapper.upsertCommentReaction(userId, commentId, kind);
+            } catch (org.springframework.dao.DuplicateKeyException ignored) {
+                trackMapper.deleteCommentReaction(userId, commentId);
+                trackMapper.upsertCommentReaction(userId, commentId, kind);
+            }
             next = kind;
         }
         Map<String, Object> out = new LinkedHashMap<>();

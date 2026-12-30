@@ -14,4 +14,6 @@ public class NotificationVO {
     private String href;
     private Boolean read;
     private LocalDateTime createdAt;
+    /** 目标帖子首图或作品封面（无图时为 null） */
+    private String thumbUrl;
 }

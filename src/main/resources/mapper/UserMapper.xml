@@ -9,6 +9,7 @@
         <result property="handle" column="handle"/>
         <result property="hue" column="avatar_hue"/>
         <result property="avatar" column="avatar"/>
+        <result property="banner" column="banner"/>
         <result property="city" column="city"/>
         <result property="role" column="role"/>
         <result property="bio" column="bio"/>
@@ -23,7 +24,7 @@
     </resultMap>
 
     <sql id="profileColumns">
-        u.id, u.nickname, u.handle, u.avatar_hue, u.avatar, u.city, u.role, u.bio,
+        u.id, u.nickname, u.handle, u.avatar_hue, u.avatar, u.banner, u.city, u.role, u.bio,
         u.verified,
         GREATEST(u.followers_count, (SELECT COUNT(*) FROM user_follow ff JOIN app_user fu ON fu.id = ff.follower_id WHERE ff.followee_id = u.id AND fu.status = 1)) AS followers_count,
         GREATEST(u.following_count, (SELECT COUNT(*) FROM user_follow fg JOIN app_user fgu ON fgu.id = fg.followee_id WHERE fg.follower_id = u.id AND fgu.status = 1)) AS following_count,
@@ -148,7 +149,7 @@
 
     <!-- 登录：不过滤 status，交给 Service 区分「密码错」和「账号禁用」；账号或手机号都能匹配 -->
     <select id="selectAuthByAccount" resultType="com.undercurrent.domain.User">
-        SELECT id, handle, phone, email, nickname, avatar_hue, avatar, city, role, age_group, bio,
+        SELECT id, handle, phone, email, nickname, avatar_hue, avatar, banner, city, role, age_group, bio,
                followers_count, following_count, verified, password_hash, status,
                created_at, updated_at, onboarded_at
         FROM app_user
@@ -238,6 +239,10 @@
 
     <update id="updateAvatar">
         UPDATE app_user SET avatar = #{avatar}, updated_at = NOW() WHERE id = #{id}
+    </update>
+
+    <update id="updateBanner">
+        UPDATE app_user SET banner = #{banner}, updated_at = NOW() WHERE id = #{id}
     </update>
 
     <!-- 14 天改名限制：统计窗口内改名次数 + 记录一次 -->
@@ -355,6 +360,7 @@
             bio = NULL,
             city = NULL,
             avatar = NULL,
+            banner = NULL,
             password_hash = NULL,
             updated_at = NOW()
         WHERE id = #{id}

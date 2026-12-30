@@ -13,6 +13,8 @@ public class PostVO {
     private Long id;
     private UserVO author;
     private String channel;
+    /** 所属模块：home 主页动态 / discussion 讨论话题 */
+    private String entryType;
     private String body;
     private List<String> tags;
     private Integer likes;
